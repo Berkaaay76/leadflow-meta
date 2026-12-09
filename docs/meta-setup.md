@@ -132,8 +132,14 @@ Im Explorer mit dem Seiten-Token:
 GET /<SEITEN-ID>/leadgen_forms?fields=id,name,status
 ```
 
-Die beiden IDs von Formular A und B brauchen wir für die Kampagnen-Zuordnung in
-`config/campaigns.json`.
+Trage Seiten-ID und die beiden Formular-IDs in die Kampagnen-Zuordnung ein:
+
+```bash
+cp config/campaigns.example.json config/campaigns.json
+```
+
+In `config/campaigns.json` ersetzt du `pageId` und die beiden `forms[].id` durch deine echten
+IDs. Die Namen kannst du frei wählen, sie erscheinen so im Dashboard.
 
 ---
 
