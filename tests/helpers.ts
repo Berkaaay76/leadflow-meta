@@ -126,6 +126,7 @@ export async function createTestApp(
     campaigns?: CampaignConfig | null;
     fetcher?: LeadFetcher | null;
     graphFetch?: typeof fetch;
+    webRoot?: string;
   } = {},
 ): Promise<FastifyInstance> {
   const config = loadConfig({
@@ -139,6 +140,7 @@ export async function createTestApp(
   return buildApp(config, {
     logger: false,
     db: openDatabase(':memory:'),
+    ...(options.webRoot ? { webRoot: options.webRoot } : {}),
     campaigns: options.campaigns === undefined ? testCampaigns : options.campaigns,
     ...(options.graphFetch
       ? { graphFetch: options.graphFetch, graphRetryDelaysMs: [] }

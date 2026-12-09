@@ -152,9 +152,12 @@ async function registerFrontend(app: FastifyInstance, webRoot: string): Promise<
   }
 
   app.setNotFoundHandler((request, reply) => {
-    const isApiCall = request.url.startsWith('/api/') || request.url.startsWith('/webhooks/');
+    const path = request.url.split('?')[0] ?? '';
+    const isApiCall = path.startsWith('/api/') || path.startsWith('/webhooks/');
+    // Fehlende Dateien (z. B. veraltete /assets/*.js) bekommen ein echtes 404 statt der HTML-Seite.
+    const isFile = /\.[a-z0-9]+$/i.test(path);
 
-    if (hasFrontend && request.method === 'GET' && !isApiCall) {
+    if (hasFrontend && request.method === 'GET' && !isApiCall && !isFile) {
       // Single-Page-App: unbekannte Pfade rendert das Frontend selbst.
       return reply.sendFile('index.html');
     }
