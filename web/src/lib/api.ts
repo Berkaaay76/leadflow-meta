@@ -38,12 +38,29 @@ export interface CampaignSummary {
   count: number;
 }
 
+export interface ActivityDay {
+  /** YYYY-MM-DD in der Zeitzone des Browsers */
+  date: string;
+  /** Anzahl je Kampagnen-Key bzw. `unassigned` */
+  counts: Record<string, number>;
+  total: number;
+}
+
 export interface Overview {
   page: { id: string; name: string | null } | null;
   campaigns: CampaignSummary[];
   totals: { all: number; last24h: number; unassigned: number; failed: number; pending: number };
   unassignedByReason: Record<UnassignedReason, number>;
+  activity: { days: ActivityDay[]; current: number; previous: number };
   graphApiVersion: string;
+}
+
+export interface LeadQuery {
+  campaign: CampaignFilter;
+  status: FetchStatus | 'all';
+  q: string;
+  limit: number;
+  offset: number;
 }
 
 export type CheckState = 'ok' | 'warning' | 'error' | 'skipped';
@@ -89,12 +106,19 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  overview: () => request<Overview>('/api/overview'),
+  overview: (days: number) => {
+    const tz = -new Date().getTimezoneOffset();
+    return request<Overview>(`/api/overview?days=${days}&tz=${tz}`);
+  },
 
-  leads: (filter: { campaign: CampaignFilter; q: string }) => {
-    const params = new URLSearchParams({ limit: '200' });
-    if (filter.campaign !== 'all') params.set('campaign', filter.campaign);
-    if (filter.q.trim()) params.set('q', filter.q.trim());
+  leads: (query: Partial<LeadQuery>) => {
+    const params = new URLSearchParams({
+      limit: String(query.limit ?? 50),
+      offset: String(query.offset ?? 0),
+    });
+    if (query.campaign && query.campaign !== 'all') params.set('campaign', query.campaign);
+    if (query.status && query.status !== 'all') params.set('status', query.status);
+    if (query.q?.trim()) params.set('q', query.q.trim());
     return request<{ items: Lead[]; total: number }>(`/api/leads?${params}`);
   },
 
