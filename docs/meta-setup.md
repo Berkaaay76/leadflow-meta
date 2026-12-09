@@ -22,9 +22,10 @@ flowchart LR
 
 | Was                   | Wo                                    | Landet in `.env` als     |
 | --------------------- | ------------------------------------- | ------------------------ |
+| App-ID                | App-Dashboard → App-Einstellungen     | `META_APP_ID`            |
 | App Secret            | App-Dashboard → App-Einstellungen     | `META_APP_SECRET`        |
 | Verify Token          | denkst du dir aus                     | `META_VERIFY_TOKEN`      |
-| Page Access Token     | Graph API Explorer                    | `META_PAGE_ACCESS_TOKEN` |
+| Page Access Token     | `npm run meta:token`                  | `META_PAGE_ACCESS_TOKEN` |
 | ngrok Authtoken       | dashboard.ngrok.com                   | `NGROK_AUTHTOKEN`        |
 | ngrok Domain          | dashboard.ngrok.com → Domains         | `NGROK_DOMAIN`           |
 | Seiten- & Formular-ID | Graph API Explorer (`/leadgen_forms`) | `config/campaigns.json`  |
@@ -84,9 +85,11 @@ bleibt.
    (Falls angeboten, passt auch ein Anwendungsfall rund um _Lead Ads / Marketing API_.)
 4. Ein Business-Portfolio ist nicht nötig. Den Schritt kannst du überspringen.
 
-### Schritt 6: App Secret und Verify Token
+### Schritt 6: App-ID, App Secret und Verify Token
 
-1. **App-Einstellungen → Allgemeines** → **App-Geheimcode** anzeigen → `META_APP_SECRET`.
+1. **App-Einstellungen → Allgemeines**:
+   - **App-ID** → `META_APP_ID`
+   - **App-Geheimcode** anzeigen → `META_APP_SECRET`
 2. Verify Token erzeugen und als `META_VERIFY_TOKEN` eintragen:
 
    ```bash
@@ -109,20 +112,34 @@ etwa 1–2 Stunden ab. Deshalb tauschen wir ihn gegen einen **dauerhaften** Seit
    `pages_show_list`, `pages_read_engagement`, `pages_manage_metadata`, `pages_manage_ads`,
    `leads_retrieval`, `ads_management`
 4. **Generate Access Token** → im Dialog die **Testseite auswählen** und alles bestätigen.
-5. Den Token in den **Access Token Debugger** kopieren
-   (<https://developers.facebook.com/tools/debug/accesstoken>) → **Zugriffsschlüssel verlängern**
-   bzw. _Extend Access Token_. Du erhältst einen langlebigen **Nutzer**-Token (ca. 60 Tage).
-6. Zurück im Explorer: den langlebigen Nutzer-Token einsetzen und abfragen:
+5. Den Token tauschen lassen (`META_APP_ID` und `META_APP_SECRET` müssen in der `.env` stehen):
 
-   ```
-   GET /me/accounts?fields=id,name,access_token
+   ```bash
+   npm run meta:token -- --write
    ```
 
-   Das `access_token` der Testseite ist ein Seiten-Token **ohne Ablaufdatum**.
-   Kopiere es nach `META_PAGE_ACCESS_TOKEN`, die `id` ist deine **Seiten-ID**.
+   Das Skript fragt nach dem Token aus dem Explorer. Es tauscht ihn gegen einen langlebigen
+   Nutzer-Token, holt daraus den Seiten-Token **ohne Ablaufdatum** und schreibt ihn als
+   `META_PAGE_ACCESS_TOKEN` in die `.env`. Ohne `--write` wird der Token nur angezeigt.
 
-7. Kontrolle im Access Token Debugger: _Typ: Page_, _Läuft ab: Nie_, die sechs Berechtigungen sind
-   gelistet.
+<details>
+<summary>Alternativ von Hand, ohne Skript</summary>
+
+1. Den Token in den **Access Token Debugger** kopieren
+   (<https://developers.facebook.com/tools/debug/accesstoken>) → **Zugriffsschlüssel verlängern**.
+   Du erhältst einen langlebigen **Nutzer**-Token (ca. 60 Tage).
+2. Im Explorer mit diesem Token `GET /me/accounts?fields=id,name,access_token` abfragen. Das
+   `access_token` der Testseite ist der Seiten-Token ohne Ablaufdatum, die `id` die Seiten-ID.
+
+</details>
+
+Kontrolle:
+
+```bash
+npm run meta:check
+```
+
+Der Check zeigt Typ, Ablaufdatum und fehlende Berechtigungen des Tokens.
 
 ### Schritt 8: Formular-IDs ermitteln
 
@@ -178,8 +195,14 @@ mit einer Rolle in der App (du als Admin) und deren eigene Seiten beteiligt sind
 
 ### Schritt 11: App für die Seite abonnieren
 
-Die App bekommt Webhooks einer Seite erst, wenn sie auf der Seite **installiert** ist. Im Explorer
-mit dem Seiten-Token:
+Die App bekommt Webhooks einer Seite erst, wenn sie auf der Seite **installiert** ist. Am
+einfachsten über leadflow selbst:
+
+```bash
+curl -X POST http://localhost:3000/api/meta/subscribe
+```
+
+Oder im Explorer mit dem Seiten-Token:
 
 ```
 POST /<SEITEN-ID>/subscribed_apps?subscribed_fields=leadgen
@@ -217,16 +240,27 @@ Hier muss deine App in `data` auftauchen.
 | `pages_manage_ads`      | Lead-Formulare der Seite lesen (`/leadgen_forms`)                                         |
 | `ads_management`        | Werbeanzeigen-Felder eines Leads lesen (`ad_id`, `campaign_id`) – relevant bei echten Ads |
 
+## Alles prüfen
+
+```bash
+npm run meta:check
+```
+
+Der Befehl prüft der Reihe nach Konfiguration, Token (Gültigkeit, Typ, Ablauf, Rechte), Seite,
+Webhook-URL im App-Dashboard und das Abo der Seite. Dieselbe Prüfung liefert
+`GET /api/meta/status`. Wenn trotzdem keine Leads ankommen, hilft
+[troubleshooting.md](troubleshooting.md).
+
 ## Häufige Stolpersteine
 
-| Symptom                                        | Ursache / Lösung                                                                           |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| „Callback-URL konnte nicht bestätigt werden“   | Tunnel läuft nicht, falsche URL oder `META_VERIFY_TOKEN` stimmt nicht überein              |
-| Testing Tool: Status bleibt _pending_/_failed_ | App nicht für die Seite abonniert (Schritt 11), Feld `leadgen` nicht abonniert (Schritt 9) |
-| Testing Tool nicht nutzbar                     | App noch im Entwicklungsmodus (Schritt 10)                                                 |
-| Webhook kommt an, Abruf scheitert mit Code 190 | Token abgelaufen oder widerrufen → Schritt 7 wiederholen                                   |
-| Abruf scheitert mit Code 200/10                | Berechtigung fehlt (meist `leads_retrieval`) oder Seite nutzt den Leads Access Manager     |
-| Neuer Test-Lead lässt sich nicht erstellen     | Pro Formular nur ein Test-Lead → alten im Testing Tool löschen                             |
+| Symptom                                        | Ursache / Lösung                                                                                |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| „Callback-URL konnte nicht bestätigt werden“   | Tunnel läuft nicht, falsche URL oder `META_VERIFY_TOKEN` stimmt nicht überein                   |
+| Testing Tool: Status bleibt _pending_/_failed_ | App nicht für die Seite abonniert (Schritt 11), Feld `leadgen` nicht abonniert (Schritt 9)      |
+| Testing Tool nicht nutzbar                     | App noch im Entwicklungsmodus (Schritt 10)                                                      |
+| Webhook kommt an, Abruf scheitert mit Code 190 | Token abgelaufen oder widerrufen → Schritt 7 wiederholen, dann `POST /api/leads/refetch-failed` |
+| Abruf scheitert mit Code 200/10                | Berechtigung fehlt (meist `leads_retrieval`) oder Seite nutzt den Leads Access Manager          |
+| Neuer Test-Lead lässt sich nicht erstellen     | Pro Formular nur ein Test-Lead → alten im Testing Tool löschen                                  |
 
 ## Quellen
 

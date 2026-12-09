@@ -4,9 +4,9 @@ Ein kleiner Dienst, der neue **Meta Lead Ads** (Facebook/Instagram) per Webhook 
 vollständigen Lead bei Meta abruft, ihn der richtigen Kampagne zuordnet und in einem
 übersichtlichen Dashboard anzeigt.
 
-> **Status:** in Entwicklung. Webhook-Empfang, Signaturprüfung, Duplikatschutz und
-> Kampagnen-Zuordnung sind fertig und getestet. Lead-Abruf über die Graph API und das Dashboard
-> folgen.
+> **Status:** in Entwicklung. Webhook, Signaturprüfung, Duplikatschutz, Kampagnen-Zuordnung,
+> Lead-Abruf über die Graph API und verständliche Fehlermeldungen sind fertig und getestet. Das
+> Dashboard folgt.
 
 ## Inhalt
 
@@ -15,6 +15,8 @@ vollständigen Lead bei Meta abruft, ihn der richtigen Kampagne zuordnet und in 
 - [Kampagnen-Zuordnung](#kampagnen-zuordnung)
 - [Meta-Einrichtung](#meta-einrichtung)
 - [So funktioniert die Verarbeitung](#so-funktioniert-die-verarbeitung)
+- [Fehler sichtbar machen](#fehler-sichtbar-machen)
+- [API](#api)
 - [Entwicklung](#entwicklung)
 - [Tests](#tests)
 - [Projektstruktur](#projektstruktur)
@@ -43,14 +45,15 @@ Der ngrok-Inspector unter <http://localhost:4040> zeigt jede eingehende Anfrage 
 Die gesamte Konfiguration läuft über Umgebungsvariablen in `.env`. Die Datei wird nie
 committet. Eine kommentierte Vorlage liegt in [`.env.example`](.env.example).
 
-| Variable                                | Pflicht | Beschreibung                                       |
-| --------------------------------------- | ------- | -------------------------------------------------- |
-| `META_APP_SECRET`                       | ja¹     | Prüft die Signatur eingehender Webhooks            |
-| `META_VERIFY_TOKEN`                     | ja¹     | Bestätigt die Webhook-URL gegenüber Meta           |
-| `META_PAGE_ACCESS_TOKEN`                | ja¹     | Ruft die vollständigen Leads über die Graph API ab |
-| `META_GRAPH_API_VERSION`                | nein    | Standard `v27.0`                                   |
-| `DASHBOARD_USER` / `DASHBOARD_PASSWORD` | nein    | Schützt das Dashboard per Basic Auth               |
-| `NGROK_AUTHTOKEN` / `NGROK_DOMAIN`      | lokal   | Tunnel für die lokale Entwicklung                  |
+| Variable                                | Pflicht   | Beschreibung                                                                        |
+| --------------------------------------- | --------- | ----------------------------------------------------------------------------------- |
+| `META_APP_ID`                           | empfohlen | Prüft Token (Ablauf, Rechte) und Webhook-Abo; für `npm run meta:token`              |
+| `META_APP_SECRET`                       | ja¹       | Prüft die Signatur eingehender Webhooks, signiert Graph-Aufrufe (`appsecret_proof`) |
+| `META_VERIFY_TOKEN`                     | ja¹       | Bestätigt die Webhook-URL gegenüber Meta                                            |
+| `META_PAGE_ACCESS_TOKEN`                | ja¹       | Ruft die vollständigen Leads über die Graph API ab                                  |
+| `META_GRAPH_API_VERSION`                | nein      | Standard `v27.0`                                                                    |
+| `DASHBOARD_USER` / `DASHBOARD_PASSWORD` | nein      | Schützt das Dashboard per Basic Auth                                                |
+| `NGROK_AUTHTOKEN` / `NGROK_DOMAIN`      | lokal     | Tunnel für die lokale Entwicklung                                                   |
 
 ¹ Der Dienst startet auch ohne diese Werte. Er meldet dann im Log und unter `/api/health`, was
 fehlt, statt still abzustürzen.
@@ -134,6 +137,57 @@ sequenceDiagram
   verständlichem Fehlergrund gespeichert. Trifft dieselbe Meldung erneut ein, wird der Abruf
   nachgeholt.
 
+## Fehler sichtbar machen
+
+Der Dienst stürzt bei Problemen mit Meta nicht still ab. Er sagt, **was fehlt und was zu tun ist**,
+und zwar an drei Stellen:
+
+1. **Beim Start** prüft er die Meta-Anbindung und schreibt jedes Problem mit Lösungshinweis ins
+   Log.
+2. **Am Lead:** Scheitert der Abruf, bleibt der Lead gespeichert und trägt einen Fehlergrund, z. B.
+   _„Der Zugangsschlüssel ist abgelaufen. Erzeuge einen dauerhaften Seiten-Token (npm run
+   meta:token) …“_. Die Originalmeldung von Meta mit Fehlercode hängt zur Fehlersuche an.
+3. **Auf Abruf** zeigen `npm run meta:check` bzw. `GET /api/meta/status` den Zustand der Anbindung:
+
+```
+Meta-Anbindung (Graph API v27.0)
+
+  ✔ Konfiguration      Alle Zugangsdaten gesetzt, 2 Kampagnen konfiguriert.
+  ✖ Zugangsschlüssel   Es fehlen Berechtigungen: leads_retrieval.
+                       → Im Graph API Explorer die fehlenden Berechtigungen hinzufügen …
+  ✔ Seite              Token gehört zur Seite „Leadflow Testseite“ (1000…).
+  ✔ Webhook-URL        Meta sendet leadgen-Webhooks an https://…/webhooks/meta.
+  ✖ Seiten-Abo         Die App ist nicht für die Seite abonniert – Meta sendet keine Lead-Webhooks.
+```
+
+| Meta-Fehler                 | Code           | Meldung im Dienst                                                   |
+| --------------------------- | -------------- | ------------------------------------------------------------------- |
+| Token abgelaufen/widerrufen | 190, 102       | Token neu erzeugen (`npm run meta:token`), Dienst neu starten       |
+| Berechtigung fehlt          | 10, 2xx        | Fehlendes Recht (meist `leads_retrieval`) oder Leads Access Manager |
+| Lead nicht sichtbar         | 100/33         | Lead gelöscht oder gehört zu einer anderen Seite                    |
+| Rate Limit                  | 4, 17, 32, 613 | Später erneut abrufen                                               |
+| Meta/Netzwerk gestört       | 1, 2, 5xx      | Wird automatisch wiederholt (2×, mit Backoff)                       |
+
+Nach dem Beheben holt `POST /api/leads/refetch-failed` alle fehlgeschlagenen Abrufe nach.
+Die Prüfreihenfolge, wenn gar keine Leads ankommen, steht in
+**[docs/troubleshooting.md](docs/troubleshooting.md)**.
+
+**Sicherheit beim Abruf:** Der Token geht als `Authorization`-Header raus, nie in der URL. Jeder
+Aufruf ist zusätzlich mit `appsecret_proof` signiert, sodass ein abgegriffener Token allein nicht
+genügt.
+
+## API
+
+| Methode & Pfad                   | Zweck                                                   |
+| -------------------------------- | ------------------------------------------------------- |
+| `GET /webhooks/meta`             | Verifizierung der Callback-URL durch Meta               |
+| `POST /webhooks/meta`            | Lead-Meldungen von Meta (signiert)                      |
+| `GET /api/health`                | Liveness-Check (Docker), ohne Login                     |
+| `GET /api/meta/status`           | Zustand der Meta-Anbindung (`?refresh=true` ohne Cache) |
+| `POST /api/meta/subscribe`       | App für `leadgen`-Webhooks der Seite abonnieren         |
+| `POST /api/leads/:id/refetch`    | Einen Lead erneut bei Meta abrufen                      |
+| `POST /api/leads/refetch-failed` | Alle fehlgeschlagenen Abrufe wiederholen                |
+
 ## Entwicklung
 
 Voraussetzung: Node.js 24 (siehe `.nvmrc`).
@@ -143,6 +197,13 @@ npm install
 npm run dev        # Fastify (Port 3000) + Vite-Dev-Server mit Hot Reload (Port 5173)
 npm test           # Tests (Vitest)
 npm run check      # Lint + Formatierung + Typecheck + Tests – läuft auch in der CI
+```
+
+### Hilfsskripte
+
+```bash
+npm run meta:token -- --write   # Explorer-Token → dauerhafter Seiten-Token in .env
+npm run meta:check              # Meta-Anbindung prüfen (Exit-Code 1 bei Fehlern)
 ```
 
 ### Webhooks lokal simulieren
@@ -164,22 +225,24 @@ npm run webhook:simulate -- --bad-signature        # gefälschte Signatur → 40
 npm test
 ```
 
-| Anforderung            | Testdatei                                                            |
-| ---------------------- | -------------------------------------------------------------------- |
-| 2 – Echtheit prüfen    | [`tests/signature.test.ts`](tests/signature.test.ts)                 |
-| 4 – Keine Dubletten    | [`tests/deduplication.test.ts`](tests/deduplication.test.ts)         |
-| 5 – Richtig zuordnen   | [`tests/campaign-resolver.test.ts`](tests/campaign-resolver.test.ts) |
-| 1, 3 – Webhook & Abruf | [`tests/webhook.test.ts`](tests/webhook.test.ts)                     |
+| Anforderung                | Testdatei                                                                                                                        |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| 2 – Echtheit prüfen        | [`tests/signature.test.ts`](tests/signature.test.ts)                                                                             |
+| 4 – Keine Dubletten        | [`tests/deduplication.test.ts`](tests/deduplication.test.ts)                                                                     |
+| 5 – Richtig zuordnen       | [`tests/campaign-resolver.test.ts`](tests/campaign-resolver.test.ts)                                                             |
+| 1, 3 – Webhook & Abruf     | [`tests/webhook.test.ts`](tests/webhook.test.ts), [`tests/lead-fetch.integration.test.ts`](tests/lead-fetch.integration.test.ts) |
+| 3, 6 – Graph API & Fehler  | [`tests/graph-client.test.ts`](tests/graph-client.test.ts)                                                                       |
+| 6 – Fehler sichtbar machen | [`tests/meta-status.test.ts`](tests/meta-status.test.ts)                                                                         |
 
-Die Tests laufen gegen eine In-Memory-SQLite-Datenbank und einen Fake statt der Graph API. Es
-braucht also weder ein Meta-Konto noch ein Netzwerk.
+Die Tests laufen gegen eine In-Memory-SQLite-Datenbank und eine simulierte Graph API. Es braucht
+also weder ein Meta-Konto noch ein Netzwerk.
 
 ## Projektstruktur
 
 ```
 ├── src/
 │   ├── server/          Fastify-Setup, Konfiguration, Health-Check, Dashboard-Login
-│   ├── meta/            Meta-spezifisch: Webhook-Route, Signaturprüfung, Payload-Schema
+│   ├── meta/            Meta-spezifisch: Webhook, Signatur, Graph-API-Client, Fehler, Status-Check
 │   ├── leads/           Fachlogik: Kampagnen-Zuordnung, Lead-Service, Datenzugriff
 │   └── db/              SQLite-Verbindung und Migrationen
 ├── web/                 React-Dashboard (Vite + Tailwind CSS)
