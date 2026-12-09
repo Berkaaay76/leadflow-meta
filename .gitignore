@@ -1,0 +1,23 @@
+# Abhängigkeiten & Build
+node_modules/
+dist/
+coverage/
+
+# Lokale Konfiguration mit Zugangsdaten – niemals committen
+.env
+.env.*
+!.env.example
+config/campaigns.json
+
+# Lokale Datenbank
+data/
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+
+# System / Editor
+.DS_Store
+.idea/
+.vscode/
+*.log
