@@ -15,6 +15,7 @@
     "build:server": "tsc -p tsconfig.build.json",
     "build:web": "vite build --config web/vite.config.ts",
     "start": "node --env-file-if-exists=.env dist/server/index.js",
+    "webhook:simulate": "tsx --env-file-if-exists=.env scripts/simulate-webhook.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p web/tsconfig.json --noEmit",
