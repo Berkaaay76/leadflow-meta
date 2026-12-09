@@ -179,18 +179,32 @@ genügt.
 
 ## Dashboard
 
-Das Dashboard unter `/` zeigt alle Leads mit Name, Kontakt, Formular, Kampagne, Eingangszeit und
-Status. Es ist für Desktop und Handy gebaut (Tabelle bzw. Karten).
+Das Dashboard zeigt alle Leads mit Name, Kontakt, Formular, Kampagne, Eingangszeit und Status. Es
+ist für Desktop und Handy gebaut (Seitenleiste bzw. Menü, Tabelle bzw. Liste) und hat ein helles
+und ein dunkles Farbschema (Standard: wie das Betriebssystem). Es hat drei Bereiche:
 
-- **Kennzahlen als Filter:** Die Karten oben zeigen die Leads je Kampagne und die nicht
-  zugeordneten Leads. Ein Klick filtert die Liste, die Suche findet Name, E-Mail und Telefon.
+- **Übersicht (`/`):** Kennzahlen für 7, 14 oder 30 Tage mit Vergleich zum Vorzeitraum,
+  Zuordnungs- und Abrufquote, ein Tagesdiagramm nach Kampagne (mit Tooltip, Legende und
+  Tabellenansicht), die Verteilung auf die Kampagnen und die neuesten Leads.
+- **Leads (`/leads`):** Reiter je Kampagne und „Nicht zugeordnet“, Suche nach Name, E-Mail und
+  Telefon (<kbd>⌘</kbd>/<kbd>Strg</kbd>+<kbd>K</kbd>), Statusfilter und seitenweise Anzeige. Die
+  Filter stehen in der URL, gefilterte Ansichten lassen sich also teilen.
+- **Verbindung (`/verbindung`):** die Prüfung der Meta-Anbindung als Schrittfolge (Konfiguration,
+  Token, Seite, Webhook-URL, Seiten-Abo), mit Lösungshinweisen, der Schaltfläche „Seite jetzt
+  abonnieren“ und der hinterlegten Kampagnen-Zuordnung.
+
+Dazu kommt:
+
 - **Nicht zugeordnet** ist überall gelb markiert. Der Grund steht direkt darunter (fremde Seite,
   unbekanntes Formular, keine Konfiguration) und wird in der Detailansicht erklärt.
-- **Live:** Neue Leads erscheinen ohne Neuladen, über Server-Sent Events (`/api/events`).
-- **Detailansicht:** alle Formularantworten, Kontakt zum Anklicken, technische IDs. Bei einem
-  fehlgeschlagenen Abruf erscheinen die Fehlermeldung und die Schaltfläche „Erneut abrufen“.
-- **Meta-Status:** Die Plakette oben rechts öffnet die Prüfung der Meta-Anbindung, mit
-  Handlungshinweisen und der Schaltfläche „Seite jetzt abonnieren“, falls das Abo fehlt.
+- **Live:** Neue Leads erscheinen ohne Neuladen, über Server-Sent Events (`/api/events`), mit
+  kurzer Hervorhebung und Hinweis.
+- **Detailansicht:** Kontakt mit E-Mail-, Anruf- und Kopier-Schaltflächen, alle
+  Formularantworten, die Zuordnung mit Begründung, ein Verlauf (ausgefüllt → Webhook → zugeordnet
+  → abgerufen) und die technischen IDs. Bei einem fehlgeschlagenen Abruf erscheinen die
+  Fehlermeldung und „Erneut abrufen“.
+- **Hinweise:** Ein Problem mit der Meta-Anbindung oder fehlgeschlagene Abrufe stehen oben auf
+  jeder Seite, mit der passenden Aktion.
 - **Leerzustand:** Ohne Leads erklärt das Dashboard die drei Schritte bis zum ersten Test-Lead.
 
 Ist `DASHBOARD_USER`/`DASHBOARD_PASSWORD` gesetzt, ist das Dashboard per Basic Auth geschützt. Der
@@ -205,7 +219,7 @@ Webhook, der Health-Check und die Datenschutzseite bleiben öffentlich.
 | `GET /api/health`                | Liveness-Check (Docker), ohne Login                                  |
 | `GET /api/meta/status`           | Zustand der Meta-Anbindung (`?refresh=true` ohne Cache)              |
 | `POST /api/meta/subscribe`       | App für `leadgen`-Webhooks der Seite abonnieren                      |
-| `GET /api/overview`              | Kennzahlen je Kampagne für das Dashboard                             |
+| `GET /api/overview`              | Kennzahlen und Tagesverlauf (`days` 1–90, `tz` Minuten zu UTC)       |
 | `GET /api/events`                | Live-Aktualisierung (Server-Sent Events)                             |
 | `GET /api/leads`                 | Leads, neueste zuerst (`campaign`, `status`, `q`, `limit`, `offset`) |
 | `GET /api/leads/:id`             | Ein Lead mit allen Formularfeldern                                   |
@@ -228,7 +242,7 @@ npm run check      # Lint + Formatierung + Typecheck + Tests – läuft auch in 
 ```bash
 npm run meta:token -- --write   # Explorer-Token → dauerhafter Seiten-Token in .env
 npm run meta:check              # Meta-Anbindung prüfen (Exit-Code 1 bei Fehlern)
-npm run demo:seed               # erfundene Demo-Leads anlegen (--reset / --clear zum Entfernen)
+npm run demo:seed               # erfundene Demo-Leads über vier Wochen (--reset / --clear)
 ```
 
 Die Demo-Leads dienen nur der Entwicklung (Präfix `demo-`, Adressen unter `example.com`). Für
