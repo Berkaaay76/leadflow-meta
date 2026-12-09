@@ -1,0 +1,14 @@
+node_modules
+dist
+coverage
+data
+.git
+.github
+.env
+.env.*
+!.env.example
+config/campaigns.json
+docs
+deploy
+*.md
+.DS_Store
