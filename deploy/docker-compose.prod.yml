@@ -1,0 +1,42 @@
+# Produktion, z. B. auf einem Hetzner Cloud Server (Docker + Compose installiert)
+#
+#   docker compose -f deploy/docker-compose.prod.yml --env-file .env up -d --build   (im Repo-Root)
+#
+# Caddy holt automatisch ein Let's-Encrypt-Zertifikat für $DOMAIN. Meta verlangt
+# HTTPS mit gültigem Zertifikat für die Webhook-URL.
+
+services:
+  app:
+    build: ..
+    image: leadflow-meta:latest
+    env_file: ../.env
+    environment:
+      NODE_ENV: production
+    volumes:
+      - leadflow-data:/app/data
+      - ../config:/app/config:ro
+    expose:
+      - '3000'
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2-alpine
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      DOMAIN: ${DOMAIN:?DOMAIN fehlt, z. B. leads.example.com}
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    restart: unless-stopped
+
+volumes:
+  leadflow-data:
+  caddy-data:
+  caddy-config:
