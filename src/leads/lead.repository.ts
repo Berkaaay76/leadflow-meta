@@ -1,0 +1,225 @@
+import type { Db } from '../db/database.js';
+import type { LeadFetchErrorCode, MetaLeadField } from '../meta/lead-fetcher.js';
+import type { UnassignedReason } from './campaign-resolver.js';
+import type { LeadContact } from './lead-fields.js';
+
+export type FetchStatus = 'pending' | 'fetched' | 'failed';
+
+export interface Lead {
+  id: number;
+  leadgenId: string;
+  pageId: string;
+  formId: string;
+  adId: string | null;
+  adgroupId: string | null;
+  campaignKey: string | null;
+  campaignName: string | null;
+  formName: string | null;
+  unassignedReason: UnassignedReason | null;
+  fetchStatus: FetchStatus;
+  fetchErrorCode: LeadFetchErrorCode | null;
+  fetchErrorMessage: string | null;
+  fetchAttempts: number;
+  fullName: string | null;
+  email: string | null;
+  phone: string | null;
+  fieldData: MetaLeadField[];
+  metaCreatedAt: string | null;
+  receivedAt: string;
+  updatedAt: string;
+}
+
+export interface NewLead {
+  leadgenId: string;
+  pageId: string;
+  formId: string;
+  adId: string | null;
+  adgroupId: string | null;
+  campaignKey: string | null;
+  campaignName: string | null;
+  formName: string | null;
+  unassignedReason: UnassignedReason | null;
+  metaCreatedAt: string | null;
+  receivedAt: string;
+}
+
+interface LeadRow {
+  id: number;
+  leadgen_id: string;
+  page_id: string;
+  form_id: string;
+  ad_id: string | null;
+  adgroup_id: string | null;
+  campaign_key: string | null;
+  campaign_name: string | null;
+  form_name: string | null;
+  unassigned_reason: UnassignedReason | null;
+  fetch_status: FetchStatus;
+  fetch_error_code: LeadFetchErrorCode | null;
+  fetch_error_message: string | null;
+  fetch_attempts: number;
+  full_name: string | null;
+  email: string | null;
+  phone: string | null;
+  field_data: string | null;
+  meta_created_at: string | null;
+  received_at: string;
+  updated_at: string;
+}
+
+/** Datenzugriff für Leads. Enthält nur SQL, keine Fachlogik. */
+export class LeadRepository {
+  constructor(private readonly db: Db) {}
+
+  /**
+   * Legt einen Lead an – oder tut nichts, wenn die `leadgen_id` schon existiert.
+   * Der UNIQUE-Index macht das auch bei gleichzeitig eintreffenden Meldungen sicher:
+   * Es gibt keine Lücke zwischen „prüfen“ und „einfügen“.
+   */
+  insertIfNew(lead: NewLead): { created: boolean; lead: Lead } {
+    const row = this.db
+      .prepare<NewLead, LeadRow>(
+        `INSERT INTO leads (
+           leadgen_id, page_id, form_id, ad_id, adgroup_id,
+           campaign_key, campaign_name, form_name, unassigned_reason,
+           meta_created_at, received_at, updated_at
+         ) VALUES (
+           @leadgenId, @pageId, @formId, @adId, @adgroupId,
+           @campaignKey, @campaignName, @formName, @unassignedReason,
+           @metaCreatedAt, @receivedAt, @receivedAt
+         )
+         ON CONFLICT (leadgen_id) DO NOTHING
+         RETURNING *`,
+      )
+      .get(lead);
+
+    if (row) return { created: true, lead: toLead(row) };
+
+    const existing = this.findByLeadgenId(lead.leadgenId);
+    if (!existing) throw new Error(`Lead ${lead.leadgenId} weder angelegt noch gefunden`);
+    return { created: false, lead: existing };
+  }
+
+  recordWebhookEvent(event: {
+    receivedAt: string;
+    leadgenId: string;
+    pageId: string;
+    formId: string;
+    outcome: 'created' | 'duplicate';
+    payload: unknown;
+  }): void {
+    this.db
+      .prepare(
+        `INSERT INTO webhook_events (received_at, leadgen_id, page_id, form_id, outcome, payload)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        event.receivedAt,
+        event.leadgenId,
+        event.pageId,
+        event.formId,
+        event.outcome,
+        JSON.stringify(event.payload),
+      );
+  }
+
+  markFetched(
+    id: number,
+    data: LeadContact & { fieldData: MetaLeadField[]; metaCreatedAt: string | null },
+    now: string,
+  ): void {
+    this.db
+      .prepare(
+        `UPDATE leads SET
+           fetch_status = 'fetched', fetch_error_code = NULL, fetch_error_message = NULL,
+           fetch_attempts = fetch_attempts + 1,
+           full_name = ?, email = ?, phone = ?, field_data = ?,
+           meta_created_at = COALESCE(?, meta_created_at),
+           updated_at = ?
+         WHERE id = ?`,
+      )
+      .run(
+        data.fullName,
+        data.email,
+        data.phone,
+        JSON.stringify(data.fieldData),
+        data.metaCreatedAt,
+        now,
+        id,
+      );
+  }
+
+  markFetchFailed(
+    id: number,
+    error: { code: LeadFetchErrorCode; message: string },
+    now: string,
+  ): void {
+    this.db
+      .prepare(
+        `UPDATE leads SET
+           fetch_status = 'failed', fetch_error_code = ?, fetch_error_message = ?,
+           fetch_attempts = fetch_attempts + 1, updated_at = ?
+         WHERE id = ?`,
+      )
+      .run(error.code, error.message, now, id);
+  }
+
+  findById(id: number): Lead | null {
+    const row = this.db.prepare<[number], LeadRow>('SELECT * FROM leads WHERE id = ?').get(id);
+    return row ? toLead(row) : null;
+  }
+
+  findByLeadgenId(leadgenId: string): Lead | null {
+    const row = this.db
+      .prepare<[string], LeadRow>('SELECT * FROM leads WHERE leadgen_id = ?')
+      .get(leadgenId);
+    return row ? toLead(row) : null;
+  }
+
+  count(): number {
+    return this.db.prepare<[], { n: number }>('SELECT COUNT(*) AS n FROM leads').get()?.n ?? 0;
+  }
+
+  countWebhookEvents(leadgenId: string): Record<'created' | 'duplicate', number> {
+    const rows = this.db
+      .prepare<[string], { outcome: 'created' | 'duplicate'; n: number }>(
+        'SELECT outcome, COUNT(*) AS n FROM webhook_events WHERE leadgen_id = ? GROUP BY outcome',
+      )
+      .all(leadgenId);
+    return {
+      created: rows.find((row) => row.outcome === 'created')?.n ?? 0,
+      duplicate: rows.find((row) => row.outcome === 'duplicate')?.n ?? 0,
+    };
+  }
+
+  /** Führt mehrere Schreibvorgänge atomar aus. */
+  transaction<T>(fn: () => T): T {
+    return this.db.transaction(fn)();
+  }
+}
+
+function toLead(row: LeadRow): Lead {
+  return {
+    id: row.id,
+    leadgenId: row.leadgen_id,
+    pageId: row.page_id,
+    formId: row.form_id,
+    adId: row.ad_id,
+    adgroupId: row.adgroup_id,
+    campaignKey: row.campaign_key,
+    campaignName: row.campaign_name,
+    formName: row.form_name,
+    unassignedReason: row.unassigned_reason,
+    fetchStatus: row.fetch_status,
+    fetchErrorCode: row.fetch_error_code,
+    fetchErrorMessage: row.fetch_error_message,
+    fetchAttempts: row.fetch_attempts,
+    fullName: row.full_name,
+    email: row.email,
+    phone: row.phone,
+    fieldData: row.field_data ? (JSON.parse(row.field_data) as MetaLeadField[]) : [],
+    metaCreatedAt: row.meta_created_at,
+    receivedAt: row.received_at,
+    updatedAt: row.updated_at,
+  };
+}

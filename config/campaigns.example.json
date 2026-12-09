@@ -1,0 +1,16 @@
+{
+  "pageId": "100000000000001",
+  "pageName": "Leadflow Testseite",
+  "campaigns": [
+    {
+      "key": "kampagne-a",
+      "name": "Kampagne A · Beratung",
+      "forms": [{ "id": "200000000000001", "name": "Formular A – Beratungsanfrage" }]
+    },
+    {
+      "key": "kampagne-b",
+      "name": "Kampagne B · Rückruf",
+      "forms": [{ "id": "200000000000002", "name": "Formular B – Rückrufwunsch" }]
+    }
+  ]
+}
