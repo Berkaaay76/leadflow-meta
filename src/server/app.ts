@@ -19,6 +19,7 @@ import { webhookRoutes } from '../meta/webhook.routes.js';
 import { registerBasicAuth } from './basic-auth.js';
 import type { AppConfig } from './config.js';
 import { healthRoutes } from './health.routes.js';
+import { serializeRequest } from './log-redaction.js';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -134,6 +135,8 @@ function createLoggerOptions(config: AppConfig): FastifyServerOptions['logger'] 
     level: config.logLevel,
     // Zugangsdaten und Signaturen landen nie im Log.
     redact: ['req.headers.authorization', 'req.headers["x-hub-signature-256"]'],
+    // Das Verify Token steht in der URL der Webhook-Prüfung – auch das wird geschwärzt.
+    serializers: { req: serializeRequest },
     ...(config.env === 'development'
       ? { transport: { target: 'pino-pretty', options: { translateTime: 'HH:MM:ss' } } }
       : {}),
