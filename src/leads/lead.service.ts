@@ -1,3 +1,5 @@
+import { EventEmitter } from 'node:events';
+
 import type { FastifyBaseLogger } from 'fastify';
 
 import { LeadFetchError, type LeadFetcher } from '../meta/lead-fetcher.js';
@@ -18,6 +20,12 @@ export interface LeadServiceDeps {
 
 export type IngestOutcome = 'created' | 'duplicate';
 
+/** Änderung an einem Lead – speist die Live-Aktualisierung des Dashboards. */
+export interface LeadEvent {
+  type: 'created' | 'updated';
+  lead: Lead;
+}
+
 /**
  * Fachlogik für eingehende Leads:
  *   1. Kampagne zuordnen
@@ -28,6 +36,9 @@ export type IngestOutcome = 'created' | 'duplicate';
  * und wiederholt die Meldung sonst bis zu 36 Stunden lang.
  */
 export class LeadService {
+  /** Meldet neue und aktualisierte Leads (`'lead'`), z. B. an verbundene Dashboards. */
+  readonly events = new EventEmitter<{ lead: [LeadEvent] }>();
+
   private readonly inFlight = new Set<Promise<void>>();
   private readonly now: () => Date;
 
@@ -83,6 +94,7 @@ export class LeadService {
         { campaign: lead.campaignKey ?? `nicht zugeordnet (${lead.unassignedReason})` },
         'Neuer Lead gespeichert',
       );
+      this.events.emit('lead', { type: 'created', lead });
       this.scheduleFetch(lead.id);
     } else {
       log.info('Doppelte Meldung – Lead existiert bereits, wird nicht erneut gespeichert');
@@ -106,9 +118,16 @@ export class LeadService {
   }
 
   private scheduleFetch(leadId: number): Promise<void> {
-    const task = this.fetchAndStore(leadId).finally(() => this.inFlight.delete(task));
+    const task = this.fetchAndStore(leadId)
+      .then(() => this.emitUpdated(leadId))
+      .finally(() => this.inFlight.delete(task));
     this.inFlight.add(task);
     return task;
+  }
+
+  private emitUpdated(leadId: number): void {
+    const lead = this.deps.repository.findById(leadId);
+    if (lead) this.events.emit('lead', { type: 'updated', lead });
   }
 
   private async fetchAndStore(leadId: number): Promise<void> {

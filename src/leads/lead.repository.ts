@@ -43,6 +43,26 @@ export interface NewLead {
   receivedAt: string;
 }
 
+export interface LeadFilter {
+  /** Kampagnen-Key oder `unassigned` für nicht zugeordnete Leads */
+  campaign?: string;
+  status?: FetchStatus;
+  /** Suche in Name, E-Mail und Telefon */
+  search?: string;
+  limit: number;
+  offset: number;
+}
+
+export interface LeadCounts {
+  total: number;
+  last24h: number;
+  unassigned: number;
+  failed: number;
+  pending: number;
+  byCampaign: Record<string, number>;
+  unassignedByReason: Record<UnassignedReason, number>;
+}
+
 interface LeadRow {
   id: number;
   leadgen_id: string;
@@ -174,6 +194,86 @@ export class LeadRepository {
       .prepare<[string], LeadRow>('SELECT * FROM leads WHERE leadgen_id = ?')
       .get(leadgenId);
     return row ? toLead(row) : null;
+  }
+
+  list(filter: LeadFilter): { items: Lead[]; total: number } {
+    const conditions: string[] = [];
+    const params: Record<string, string | number> = {};
+
+    if (filter.campaign === 'unassigned') {
+      conditions.push('campaign_key IS NULL');
+    } else if (filter.campaign) {
+      conditions.push('campaign_key = @campaign');
+      params.campaign = filter.campaign;
+    }
+    if (filter.status) {
+      conditions.push('fetch_status = @status');
+      params.status = filter.status;
+    }
+    if (filter.search?.trim()) {
+      conditions.push(
+        "(full_name LIKE @search ESCAPE '\\' OR email LIKE @search ESCAPE '\\' OR phone LIKE @search ESCAPE '\\')",
+      );
+      // %, _ und \ aus der Eingabe wörtlich nehmen, nicht als Platzhalter.
+      params.search = `%${filter.search.trim().replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+    }
+
+    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+    const total =
+      this.db
+        .prepare<Record<string, string | number>, { n: number }>(
+          `SELECT COUNT(*) AS n FROM leads ${where}`,
+        )
+        .get(params)?.n ?? 0;
+    const rows = this.db
+      .prepare<Record<string, string | number>, LeadRow>(
+        `SELECT * FROM leads ${where} ORDER BY received_at DESC, id DESC LIMIT @limit OFFSET @offset`,
+      )
+      .all({ ...params, limit: filter.limit, offset: filter.offset });
+
+    return { items: rows.map(toLead), total };
+  }
+
+  counts(now: Date): LeadCounts {
+    const since = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
+    const totals = this.db
+      .prepare<
+        [string],
+        { total: number; last24h: number; unassigned: number; failed: number; pending: number }
+      >(
+        `SELECT
+           COUNT(*)                                            AS total,
+           COUNT(*) FILTER (WHERE received_at >= ?)            AS last24h,
+           COUNT(*) FILTER (WHERE campaign_key IS NULL)        AS unassigned,
+           COUNT(*) FILTER (WHERE fetch_status = 'failed')     AS failed,
+           COUNT(*) FILTER (WHERE fetch_status = 'pending')    AS pending
+         FROM leads`,
+      )
+      .get(since) ?? { total: 0, last24h: 0, unassigned: 0, failed: 0, pending: 0 };
+
+    const byCampaign = Object.fromEntries(
+      this.db
+        .prepare<[], { key: string; n: number }>(
+          'SELECT campaign_key AS key, COUNT(*) AS n FROM leads WHERE campaign_key IS NOT NULL GROUP BY campaign_key',
+        )
+        .all()
+        .map((row) => [row.key, row.n]),
+    );
+
+    const unassignedByReason: Record<UnassignedReason, number> = {
+      foreign_page: 0,
+      unknown_form: 0,
+      not_configured: 0,
+    };
+    for (const row of this.db
+      .prepare<[], { reason: UnassignedReason; n: number }>(
+        'SELECT unassigned_reason AS reason, COUNT(*) AS n FROM leads WHERE campaign_key IS NULL GROUP BY unassigned_reason',
+      )
+      .all()) {
+      unassignedByReason[row.reason] = row.n;
+    }
+
+    return { ...totals, byCampaign, unassignedByReason };
   }
 
   findIdsByFetchStatus(status: FetchStatus): number[] {

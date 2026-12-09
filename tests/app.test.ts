@@ -60,7 +60,7 @@ describe('HTTP-Server', () => {
       });
 
       expect(wrong.statusCode).toBe(401);
-      expect(right.statusCode).toBe(404); // angemeldet, Route existiert nur noch nicht
+      expect(right.statusCode).toBe(200);
     });
 
     it('lässt Health-Check und Webhook ohne Anmeldung durch', async () => {
