@@ -2,6 +2,7 @@
 
 # ---------------------------------------------------------------------------
 # leadflow-meta – Multi-Stage-Build
+#   toolchain  → Node + Compiler für native Module (better-sqlite3)
 #   deps       → alle Abhängigkeiten (für Build und Tests)
 #   build      → TypeScript-Server + React-Frontend kompilieren
 #   prod-deps  → nur Laufzeit-Abhängigkeiten
@@ -10,8 +11,15 @@
 
 ARG NODE_VERSION=24
 
-FROM node:${NODE_VERSION}-bookworm-slim AS deps
+FROM node:${NODE_VERSION}-bookworm-slim AS toolchain
+# Nicht für jede Node-Version/Architektur gibt es vorkompilierte better-sqlite3-Binaries;
+# dann wird das Modul gebaut. Die Werkzeuge landen nicht im Laufzeit-Image.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends python3 make g++ \
+ && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
+
+FROM toolchain AS deps
 COPY package.json package-lock.json ./
 RUN npm ci
 
@@ -19,8 +27,7 @@ FROM deps AS build
 COPY . .
 RUN npm run build
 
-FROM node:${NODE_VERSION}-bookworm-slim AS prod-deps
-WORKDIR /app
+FROM toolchain AS prod-deps
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
