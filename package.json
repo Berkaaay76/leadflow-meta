@@ -18,6 +18,7 @@
     "webhook:simulate": "tsx --env-file-if-exists=.env scripts/simulate-webhook.ts",
     "meta:check": "tsx --env-file-if-exists=.env scripts/meta-check.ts",
     "meta:token": "tsx --env-file-if-exists=.env scripts/meta-token.ts",
+    "demo:seed": "tsx --env-file-if-exists=.env scripts/seed-demo.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p web/tsconfig.json --noEmit",
