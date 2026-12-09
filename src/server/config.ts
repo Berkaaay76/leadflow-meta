@@ -25,6 +25,10 @@ const envSchema = z
     DATABASE_PATH: z.string().default('./data/leadflow.sqlite'),
     CAMPAIGNS_CONFIG_PATH: z.string().default('./config/campaigns.json'),
 
+    META_APP_ID: z.preprocess(
+      (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+      z.string().trim().regex(/^\d+$/, 'muss die numerische App-ID sein').optional(),
+    ),
     META_APP_SECRET: optionalString,
     META_VERIFY_TOKEN: optionalString,
     META_PAGE_ACCESS_TOKEN: optionalString,
@@ -49,6 +53,8 @@ export interface AppConfig {
   databasePath: string;
   campaignsConfigPath: string;
   meta: {
+    /** Optional, aber empfohlen: nötig für Token-Prüfung (debug_token) und Token-Tausch. */
+    appId: string | undefined;
     appSecret: string | undefined;
     verifyToken: string | undefined;
     pageAccessToken: string | undefined;
@@ -83,6 +89,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     databasePath: parsed.DATABASE_PATH,
     campaignsConfigPath: parsed.CAMPAIGNS_CONFIG_PATH,
     meta: {
+      appId: parsed.META_APP_ID,
       appSecret: parsed.META_APP_SECRET,
       verifyToken: parsed.META_VERIFY_TOKEN,
       pageAccessToken: parsed.META_PAGE_ACCESS_TOKEN,

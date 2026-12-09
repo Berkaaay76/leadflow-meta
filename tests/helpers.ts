@@ -97,7 +97,6 @@ export class FakeLeadFetcher implements LeadFetcher {
       id: leadgenId,
       createdTime: '2026-12-09T10:00:00.000Z',
       adId: null,
-      campaignId: null,
       formId: FORM_A,
       fieldData: [
         { name: 'full_name', values: ['Erika Mustermann'] },
@@ -113,17 +112,27 @@ export class FakeLeadFetcher implements LeadFetcher {
   }
 }
 
+export const APP_ID = '123456789';
+export const PAGE_TOKEN = 'page-access-token';
+
+/**
+ * Baut die App für Tests: In-Memory-Datenbank, Test-Kampagnen, kein Logging.
+ * - Standard: `FakeLeadFetcher` statt Graph API
+ * - Mit `graphFetch`: echte Graph-Anbindung gegen eine simulierte Graph API
+ */
 export async function createTestApp(
   options: {
     env?: NodeJS.ProcessEnv;
     campaigns?: CampaignConfig | null;
     fetcher?: LeadFetcher | null;
+    graphFetch?: typeof fetch;
   } = {},
 ): Promise<FastifyInstance> {
   const config = loadConfig({
     NODE_ENV: 'test',
     META_APP_SECRET: APP_SECRET,
     META_VERIFY_TOKEN: VERIFY_TOKEN,
+    ...(options.graphFetch ? { META_APP_ID: APP_ID, META_PAGE_ACCESS_TOKEN: PAGE_TOKEN } : {}),
     ...options.env,
   });
 
@@ -131,6 +140,57 @@ export async function createTestApp(
     logger: false,
     db: openDatabase(':memory:'),
     campaigns: options.campaigns === undefined ? testCampaigns : options.campaigns,
-    leadFetcher: options.fetcher === undefined ? new FakeLeadFetcher() : options.fetcher,
+    ...(options.graphFetch
+      ? { graphFetch: options.graphFetch, graphRetryDelaysMs: [] }
+      : { leadFetcher: options.fetcher === undefined ? new FakeLeadFetcher() : options.fetcher }),
   });
+}
+
+type FakeResponse = { status?: number; body: unknown } | Error;
+type FakeRoute = FakeResponse | ((url: URL) => FakeResponse);
+
+export interface FakeGraphCall {
+  method: string;
+  path: string;
+  url: URL;
+  headers: Record<string, string>;
+}
+
+/**
+ * Simuliert die Graph API: Antworten werden pro `"METHODE /pfad"` (ohne API-Version)
+ * hinterlegt. Ein Array wird der Reihe nach abgearbeitet (z. B. erst Fehler, dann Erfolg).
+ */
+export function createFakeGraph(routes: Record<string, FakeRoute | FakeRoute[]>) {
+  const calls: FakeGraphCall[] = [];
+
+  const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    const method = init?.method ?? 'GET';
+    const path = url.pathname.replace(/^\/v\d+\.\d+/, '');
+    calls.push({ method, path, url, headers: (init?.headers ?? {}) as Record<string, string> });
+
+    const route = routes[`${method} ${path}`];
+    const next = Array.isArray(route) ? route.shift() : route;
+    if (next === undefined) {
+      return Response.json(
+        { error: { message: `Keine Fake-Antwort für ${method} ${path}`, code: 100 } },
+        { status: 400 },
+      );
+    }
+    const result = typeof next === 'function' ? next(url) : next;
+    if (result instanceof Error) throw result;
+    return Response.json(result.body, { status: result.status ?? 200 });
+  }) as typeof fetch;
+
+  return { fetchImpl, calls };
+}
+
+/** Graph-Fehlerantwort im Format von Meta. */
+export function graphError(code: number, message: string, subcode?: number, status = 400) {
+  return {
+    status,
+    body: {
+      error: { message, type: 'OAuthException', code, error_subcode: subcode, fbtrace_id: 'A1' },
+    },
+  };
 }

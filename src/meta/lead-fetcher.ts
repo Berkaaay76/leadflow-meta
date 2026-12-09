@@ -19,7 +19,6 @@ export interface MetaLeadData {
   /** ISO-8601-Zeitpunkt laut Meta */
   createdTime: string | null;
   adId: string | null;
-  campaignId: string | null;
   formId: string | null;
   fieldData: MetaLeadField[];
 }

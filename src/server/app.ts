@@ -8,6 +8,8 @@ import { type Db, openDatabase } from '../db/database.js';
 import { type CampaignConfig, loadCampaignConfig } from '../leads/campaign-config.js';
 import { LeadRepository } from '../leads/lead.repository.js';
 import { LeadService } from '../leads/lead.service.js';
+import { GraphClient } from '../meta/graph-client.js';
+import { GraphLeadFetcher } from '../meta/graph-lead-fetcher.js';
 import type { LeadFetcher } from '../meta/lead-fetcher.js';
 import { webhookRoutes } from '../meta/webhook.routes.js';
 import { registerBasicAuth } from './basic-auth.js';
@@ -29,8 +31,12 @@ export interface BuildAppOptions {
   db?: Db;
   /** Kampagnen-Konfiguration direkt übergeben statt aus `campaigns.json` zu laden. */
   campaigns?: CampaignConfig | null;
-  /** Lead-Abruf bei Meta; `null` = nicht konfiguriert. */
+  /** Lead-Abruf bei Meta; `null` = nicht konfiguriert. Standard: Graph API, falls Token gesetzt. */
   leadFetcher?: LeadFetcher | null;
+  /** `fetch`-Ersatz für alle Graph-API-Aufrufe (Tests). */
+  graphFetch?: typeof fetch;
+  /** Wartezeiten für Wiederholungen bei Graph-Fehlern (Tests: `[]`). */
+  graphRetryDelaysMs?: number[];
 }
 
 const DEFAULT_WEB_ROOT = fileURLToPath(new URL('../web/', import.meta.url));
@@ -65,13 +71,27 @@ export async function buildApp(
     );
   }
 
+  const graphClient = config.meta.pageAccessToken
+    ? new GraphClient({
+        apiVersion: config.meta.graphApiVersion,
+        accessToken: config.meta.pageAccessToken,
+        appSecret: config.meta.appSecret,
+        fetchImpl: options.graphFetch,
+        retryDelaysMs: options.graphRetryDelaysMs,
+      })
+    : null;
+
   const repository = new LeadRepository(db);
   const service = new LeadService({
     repository,
     campaigns,
-    fetcher: options.leadFetcher ?? null,
+    fetcher:
+      options.leadFetcher !== undefined
+        ? options.leadFetcher
+        : graphClient && new GraphLeadFetcher(graphClient),
     logger: app.log,
   });
+
   app.decorate('leads', { repository, service });
 
   app.addHook('onClose', async () => {
