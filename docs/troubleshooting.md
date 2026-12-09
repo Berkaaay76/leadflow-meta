@@ -73,6 +73,28 @@ Nach der Ursachenbehebung alle fehlgeschlagenen Abrufe nachholen:
 curl -X POST http://localhost:3000/api/leads/refetch-failed
 ```
 
+## 6a. Lässt sich überhaupt ein Test-Lead erzeugen?
+
+Das Testing Tool meldet Fehler oft nur als „Leider ist etwas schiefgelaufen“. Bei der Einrichtung
+dieses Projekts gab es dafür zwei Ursachen, beide außerhalb des Dienstes:
+
+- **Datum/Uhrzeit- oder Termin-Fragen im Formular:** Für solche Formulare erzeugt Meta keine
+  Test-Leads (`POST /{form-id}/test_leads` → Code 100/33). Abhilfe: Formular duplizieren, die Frage
+  als Multiple Choice anlegen. Das Duplikat hat eine **neue Formular-ID** → in
+  `config/campaigns.json` nachtragen.
+- **Browser blockiert Facebook-Skripte** (z. B. Brave Shields, Werbeblocker): Das Tool selbst
+  scheitert, obwohl Formular und App in Ordnung sind. Abhilfe: Schutz für
+  `developers.facebook.com` abschalten oder anderen Browser nehmen.
+
+Zur Abgrenzung lässt sich ein Test-Lead auch direkt per API erzeugen, mit dem Seiten-Token:
+
+```
+POST /{form-id}/test_leads
+```
+
+Klappt das, liegt das Problem nur an der Oberfläche des Tools. Pro Formular gibt es nur einen
+Test-Lead; vor einem neuen muss der alte gelöscht werden.
+
 ## 7. Kommt überhaupt etwas an?
 
 - **ngrok-Inspector** (<http://localhost:4040>): Zeigt jede eingehende Anfrage samt Antwort. Ist
