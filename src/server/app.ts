@@ -4,15 +4,33 @@ import { fileURLToPath } from 'node:url';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
 
+import { type Db, openDatabase } from '../db/database.js';
+import { type CampaignConfig, loadCampaignConfig } from '../leads/campaign-config.js';
+import { LeadRepository } from '../leads/lead.repository.js';
+import { LeadService } from '../leads/lead.service.js';
+import type { LeadFetcher } from '../meta/lead-fetcher.js';
+import { webhookRoutes } from '../meta/webhook.routes.js';
 import { registerBasicAuth } from './basic-auth.js';
 import type { AppConfig } from './config.js';
 import { healthRoutes } from './health.routes.js';
+
+declare module 'fastify' {
+  interface FastifyInstance {
+    leads: { repository: LeadRepository; service: LeadService };
+  }
+}
 
 export interface BuildAppOptions {
   /** Überschreibt das Logging, z. B. `false` in Tests. */
   logger?: FastifyServerOptions['logger'];
   /** Verzeichnis mit dem gebauten Frontend. Standard: `dist/web` neben dem Server-Build. */
   webRoot?: string;
+  /** Bestehende Datenbank verwenden (Tests: `openDatabase(':memory:')`). */
+  db?: Db;
+  /** Kampagnen-Konfiguration direkt übergeben statt aus `campaigns.json` zu laden. */
+  campaigns?: CampaignConfig | null;
+  /** Lead-Abruf bei Meta; `null` = nicht konfiguriert. */
+  leadFetcher?: LeadFetcher | null;
 }
 
 const DEFAULT_WEB_ROOT = fileURLToPath(new URL('../web/', import.meta.url));
@@ -34,7 +52,41 @@ export async function buildApp(
     registerBasicAuth(app, config.dashboardAuth, PUBLIC_PATH_PREFIXES);
   }
 
-  await app.register(healthRoutes, { prefix: '/api', config });
+  const db = options.db ?? openDatabase(config.databasePath);
+  const campaigns =
+    options.campaigns !== undefined
+      ? options.campaigns
+      : loadCampaignConfig(config.campaignsConfigPath);
+
+  if (!campaigns) {
+    app.log.warn(
+      { path: config.campaignsConfigPath },
+      'Keine Kampagnen-Konfiguration gefunden – alle Leads werden als „nicht zugeordnet“ markiert',
+    );
+  }
+
+  const repository = new LeadRepository(db);
+  const service = new LeadService({
+    repository,
+    campaigns,
+    fetcher: options.leadFetcher ?? null,
+    logger: app.log,
+  });
+  app.decorate('leads', { repository, service });
+
+  app.addHook('onClose', async () => {
+    // Laufende Lead-Abrufe noch abschließen, bevor die Datenbank geschlossen wird.
+    await service.whenIdle();
+    if (!options.db) db.close();
+  });
+
+  await app.register(healthRoutes, { prefix: '/api', config, campaigns });
+  await app.register(webhookRoutes, {
+    prefix: '/webhooks',
+    appSecret: config.meta.appSecret,
+    verifyToken: config.meta.verifyToken,
+    leadService: service,
+  });
 
   await registerFrontend(app, options.webRoot ?? DEFAULT_WEB_ROOT);
 
