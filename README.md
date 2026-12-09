@@ -5,8 +5,8 @@ vollständigen Lead bei Meta abruft, ihn der richtigen Kampagne zuordnet und in 
 übersichtlichen Dashboard anzeigt.
 
 > **Status:** in Entwicklung. Webhook, Signaturprüfung, Duplikatschutz, Kampagnen-Zuordnung,
-> Lead-Abruf über die Graph API und verständliche Fehlermeldungen sind fertig und getestet. Das
-> Dashboard folgt.
+> Lead-Abruf über die Graph API, verständliche Fehlermeldungen und das Dashboard sind fertig und
+> getestet. Es fehlt noch der End-to-End-Test mit einem echten Meta-Konto.
 
 ## Inhalt
 
@@ -16,6 +16,7 @@ vollständigen Lead bei Meta abruft, ihn der richtigen Kampagne zuordnet und in 
 - [Meta-Einrichtung](#meta-einrichtung)
 - [So funktioniert die Verarbeitung](#so-funktioniert-die-verarbeitung)
 - [Fehler sichtbar machen](#fehler-sichtbar-machen)
+- [Dashboard](#dashboard)
 - [API](#api)
 - [Entwicklung](#entwicklung)
 - [Tests](#tests)
@@ -176,17 +177,40 @@ Die Prüfreihenfolge, wenn gar keine Leads ankommen, steht in
 Aufruf ist zusätzlich mit `appsecret_proof` signiert, sodass ein abgegriffener Token allein nicht
 genügt.
 
+## Dashboard
+
+Das Dashboard unter `/` zeigt alle Leads mit Name, Kontakt, Formular, Kampagne, Eingangszeit und
+Status. Es ist für Desktop und Handy gebaut (Tabelle bzw. Karten).
+
+- **Kennzahlen als Filter:** Die Karten oben zeigen die Leads je Kampagne und die nicht
+  zugeordneten Leads. Ein Klick filtert die Liste, die Suche findet Name, E-Mail und Telefon.
+- **Nicht zugeordnet** ist überall gelb markiert. Der Grund steht direkt darunter (fremde Seite,
+  unbekanntes Formular, keine Konfiguration) und wird in der Detailansicht erklärt.
+- **Live:** Neue Leads erscheinen ohne Neuladen, über Server-Sent Events (`/api/events`).
+- **Detailansicht:** alle Formularantworten, Kontakt zum Anklicken, technische IDs. Bei einem
+  fehlgeschlagenen Abruf erscheinen die Fehlermeldung und die Schaltfläche „Erneut abrufen“.
+- **Meta-Status:** Die Plakette oben rechts öffnet die Prüfung der Meta-Anbindung, mit
+  Handlungshinweisen und der Schaltfläche „Seite jetzt abonnieren“, falls das Abo fehlt.
+- **Leerzustand:** Ohne Leads erklärt das Dashboard die drei Schritte bis zum ersten Test-Lead.
+
+Ist `DASHBOARD_USER`/`DASHBOARD_PASSWORD` gesetzt, ist das Dashboard per Basic Auth geschützt. Der
+Webhook, der Health-Check und die Datenschutzseite bleiben öffentlich.
+
 ## API
 
-| Methode & Pfad                   | Zweck                                                   |
-| -------------------------------- | ------------------------------------------------------- |
-| `GET /webhooks/meta`             | Verifizierung der Callback-URL durch Meta               |
-| `POST /webhooks/meta`            | Lead-Meldungen von Meta (signiert)                      |
-| `GET /api/health`                | Liveness-Check (Docker), ohne Login                     |
-| `GET /api/meta/status`           | Zustand der Meta-Anbindung (`?refresh=true` ohne Cache) |
-| `POST /api/meta/subscribe`       | App für `leadgen`-Webhooks der Seite abonnieren         |
-| `POST /api/leads/:id/refetch`    | Einen Lead erneut bei Meta abrufen                      |
-| `POST /api/leads/refetch-failed` | Alle fehlgeschlagenen Abrufe wiederholen                |
+| Methode & Pfad                   | Zweck                                                                |
+| -------------------------------- | -------------------------------------------------------------------- |
+| `GET /webhooks/meta`             | Verifizierung der Callback-URL durch Meta                            |
+| `POST /webhooks/meta`            | Lead-Meldungen von Meta (signiert)                                   |
+| `GET /api/health`                | Liveness-Check (Docker), ohne Login                                  |
+| `GET /api/meta/status`           | Zustand der Meta-Anbindung (`?refresh=true` ohne Cache)              |
+| `POST /api/meta/subscribe`       | App für `leadgen`-Webhooks der Seite abonnieren                      |
+| `GET /api/overview`              | Kennzahlen je Kampagne für das Dashboard                             |
+| `GET /api/events`                | Live-Aktualisierung (Server-Sent Events)                             |
+| `GET /api/leads`                 | Leads, neueste zuerst (`campaign`, `status`, `q`, `limit`, `offset`) |
+| `GET /api/leads/:id`             | Ein Lead mit allen Formularfeldern                                   |
+| `POST /api/leads/:id/refetch`    | Einen Lead erneut bei Meta abrufen                                   |
+| `POST /api/leads/refetch-failed` | Alle fehlgeschlagenen Abrufe wiederholen                             |
 
 ## Entwicklung
 
@@ -204,7 +228,11 @@ npm run check      # Lint + Formatierung + Typecheck + Tests – läuft auch in 
 ```bash
 npm run meta:token -- --write   # Explorer-Token → dauerhafter Seiten-Token in .env
 npm run meta:check              # Meta-Anbindung prüfen (Exit-Code 1 bei Fehlern)
+npm run demo:seed               # erfundene Demo-Leads anlegen (--reset / --clear zum Entfernen)
 ```
+
+Die Demo-Leads dienen nur der Entwicklung (Präfix `demo-`, Adressen unter `example.com`). Für
+Screenshots und Video werden echte Test-Leads aus dem Lead Ads Testing Tool verwendet.
 
 ### Webhooks lokal simulieren
 
@@ -233,6 +261,7 @@ npm test
 | 1, 3 – Webhook & Abruf     | [`tests/webhook.test.ts`](tests/webhook.test.ts), [`tests/lead-fetch.integration.test.ts`](tests/lead-fetch.integration.test.ts) |
 | 3, 6 – Graph API & Fehler  | [`tests/graph-client.test.ts`](tests/graph-client.test.ts)                                                                       |
 | 6 – Fehler sichtbar machen | [`tests/meta-status.test.ts`](tests/meta-status.test.ts)                                                                         |
+| 7 – Speichern & anzeigen   | [`tests/dashboard-api.test.ts`](tests/dashboard-api.test.ts)                                                                     |
 
 Die Tests laufen gegen eine In-Memory-SQLite-Datenbank und eine simulierte Graph API. Es braucht
 also weder ein Meta-Konto noch ein Netzwerk.
@@ -247,7 +276,7 @@ also weder ein Meta-Konto noch ein Netzwerk.
 │   └── db/              SQLite-Verbindung und Migrationen
 ├── web/                 React-Dashboard (Vite + Tailwind CSS)
 ├── config/              Kampagnen-Zuordnung (Vorlage; echte Datei wird nicht committet)
-├── scripts/             Hilfsskripte, z. B. Webhook-Simulation
+├── scripts/             Hilfsskripte: Webhook-Simulation, Meta-Prüfung, Token, Demo-Daten
 ├── tests/               Tests (Vitest)
 ├── docs/                Meta-Einrichtung und weitere Dokumentation
 ├── deploy/              Produktions-Setup: Docker Compose + Caddy (automatisches HTTPS)
