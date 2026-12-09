@@ -7,6 +7,7 @@ import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastif
 import { type Db, openDatabase } from '../db/database.js';
 import { type CampaignConfig, loadCampaignConfig } from '../leads/campaign-config.js';
 import { LeadRepository } from '../leads/lead.repository.js';
+import { leadRoutes } from '../leads/lead.routes.js';
 import { LeadService } from '../leads/lead.service.js';
 import { GraphClient } from '../meta/graph-client.js';
 import { GraphLeadFetcher } from '../meta/graph-lead-fetcher.js';
@@ -107,6 +108,7 @@ export async function buildApp(
 
   await app.register(healthRoutes, { prefix: '/api', config, campaigns });
   await app.register(metaRoutes, { prefix: '/api/meta', status: metaStatus });
+  await app.register(leadRoutes, { prefix: '/api/leads', repository, service });
   await app.register(webhookRoutes, {
     prefix: '/webhooks',
     appSecret: config.meta.appSecret,

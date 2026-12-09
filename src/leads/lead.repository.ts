@@ -176,6 +176,15 @@ export class LeadRepository {
     return row ? toLead(row) : null;
   }
 
+  findIdsByFetchStatus(status: FetchStatus): number[] {
+    return this.db
+      .prepare<[FetchStatus], { id: number }>(
+        'SELECT id FROM leads WHERE fetch_status = ? ORDER BY id',
+      )
+      .all(status)
+      .map((row) => row.id);
+  }
+
   count(): number {
     return this.db.prepare<[], { n: number }>('SELECT COUNT(*) AS n FROM leads').get()?.n ?? 0;
   }
