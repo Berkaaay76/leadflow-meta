@@ -1,8 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { buildApp } from '../src/server/app.js';
-import { loadConfig } from '../src/server/config.js';
+import { createTestApp } from './helpers.js';
 
 describe('HTTP-Server', () => {
   let app: FastifyInstance;
@@ -12,7 +11,7 @@ describe('HTTP-Server', () => {
   });
 
   it('GET /api/health meldet Status und fehlende Meta-Konfiguration', async () => {
-    app = await buildApp(loadConfig({ NODE_ENV: 'test' }), { logger: false });
+    app = await createTestApp({ env: { META_APP_SECRET: '' } });
 
     const response = await app.inject({ method: 'GET', url: '/api/health' });
 
@@ -20,11 +19,12 @@ describe('HTTP-Server', () => {
     expect(response.json()).toMatchObject({
       status: 'ok',
       meta: { configured: false, missing: expect.arrayContaining(['META_APP_SECRET']) },
+      campaigns: { configured: true, count: 2 },
     });
   });
 
   it('antwortet auf unbekannte API-Routen mit 404 als JSON', async () => {
-    app = await buildApp(loadConfig({ NODE_ENV: 'test' }), { logger: false });
+    app = await createTestApp();
 
     const response = await app.inject({ method: 'GET', url: '/api/gibt-es-nicht' });
 
@@ -33,15 +33,11 @@ describe('HTTP-Server', () => {
   });
 
   describe('Dashboard-Login', () => {
-    const config = loadConfig({
-      NODE_ENV: 'test',
-      DASHBOARD_USER: 'admin',
-      DASHBOARD_PASSWORD: 'geheim',
-    });
+    const env = { DASHBOARD_USER: 'admin', DASHBOARD_PASSWORD: 'geheim' };
     const basic = (credentials: string) => `Basic ${Buffer.from(credentials).toString('base64')}`;
 
     it('verlangt Anmeldung für geschützte Routen', async () => {
-      app = await buildApp(config, { logger: false });
+      app = await createTestApp({ env });
 
       const response = await app.inject({ method: 'GET', url: '/api/leads' });
 
@@ -50,7 +46,7 @@ describe('HTTP-Server', () => {
     });
 
     it('lehnt falsche Zugangsdaten ab und akzeptiert richtige', async () => {
-      app = await buildApp(config, { logger: false });
+      app = await createTestApp({ env });
 
       const wrong = await app.inject({
         method: 'GET',
@@ -68,7 +64,7 @@ describe('HTTP-Server', () => {
     });
 
     it('lässt Health-Check und Webhook ohne Anmeldung durch', async () => {
-      app = await buildApp(config, { logger: false });
+      app = await createTestApp({ env });
 
       const health = await app.inject({ method: 'GET', url: '/api/health' });
       const webhook = await app.inject({ method: 'GET', url: '/webhooks/meta' });
