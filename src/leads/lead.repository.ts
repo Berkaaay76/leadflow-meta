@@ -53,6 +53,14 @@ export interface LeadFilter {
   offset: number;
 }
 
+/** Leads pro Tag (in der Zeitzone des Dashboards), aufgeteilt nach Kampagne bzw. `unassigned`. */
+export interface DailyActivity {
+  days: Array<{ date: string; counts: Record<string, number>; total: number }>;
+  /** Summe im gewählten Zeitraum und im gleich langen Zeitraum davor */
+  current: number;
+  previous: number;
+}
+
 export interface LeadCounts {
   total: number;
   last24h: number;
@@ -232,6 +240,58 @@ export class LeadRepository {
       .all({ ...params, limit: filter.limit, offset: filter.offset });
 
     return { items: rows.map(toLead), total };
+  }
+
+  /**
+   * Tagesverlauf der letzten `days` Tage inklusive heute. `tzOffsetMinutes` verschiebt die
+   * Tagesgrenzen in die Zeitzone des Betrachters (Berlin: +60 bzw. +120 im Sommer).
+   */
+  activity(now: Date, days: number, tzOffsetMinutes: number): DailyActivity {
+    const shift = tzOffsetMinutes * 60_000;
+    const localToday = new Date(now.getTime() + shift);
+    localToday.setUTCHours(0, 0, 0, 0);
+    const start = new Date(localToday.getTime() - (days - 1) * 86_400_000 - shift);
+    const previousStart = new Date(start.getTime() - days * 86_400_000);
+    const modifier = `${tzOffsetMinutes >= 0 ? '+' : '-'}${Math.abs(tzOffsetMinutes)} minutes`;
+
+    const rows = this.db
+      .prepare<[string, string], { day: string; key: string; n: number }>(
+        `SELECT date(received_at, ?) AS day,
+                COALESCE(campaign_key, 'unassigned') AS key,
+                COUNT(*) AS n
+           FROM leads
+          WHERE received_at >= ?
+          GROUP BY day, key`,
+      )
+      .all(modifier, start.toISOString());
+
+    const result: DailyActivity['days'] = [];
+    for (let i = 0; i < days; i++) {
+      const date = new Date(localToday.getTime() - (days - 1 - i) * 86_400_000)
+        .toISOString()
+        .slice(0, 10);
+      result.push({ date, counts: {}, total: 0 });
+    }
+    const byDate = new Map(result.map((day) => [day.date, day]));
+    for (const row of rows) {
+      const day = byDate.get(row.day);
+      if (!day) continue;
+      day.counts[row.key] = (day.counts[row.key] ?? 0) + row.n;
+      day.total += row.n;
+    }
+
+    const previous =
+      this.db
+        .prepare<[string, string], { n: number }>(
+          'SELECT COUNT(*) AS n FROM leads WHERE received_at >= ? AND received_at < ?',
+        )
+        .get(previousStart.toISOString(), start.toISOString())?.n ?? 0;
+
+    return {
+      days: result,
+      current: result.reduce((sum, day) => sum + day.total, 0),
+      previous,
+    };
   }
 
   counts(now: Date): LeadCounts {

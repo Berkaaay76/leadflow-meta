@@ -4,6 +4,8 @@
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { openDatabase } from '../src/db/database.js';
+import { LeadRepository } from '../src/leads/lead.repository.js';
 import {
   createTestApp,
   FakeLeadFetcher,
@@ -11,6 +13,7 @@ import {
   FORM_A,
   FORM_B,
   leadgenPayload,
+  PAGE_ID,
   postWebhook,
   UNKNOWN_FORM,
 } from './helpers.js';
@@ -138,6 +141,57 @@ describe('Dashboard-API', () => {
         not_configured: 0,
       });
     });
+  });
+});
+
+describe('Tagesverlauf für das Diagramm', () => {
+  const lead = (leadgenId: string, receivedAt: string, campaignKey: string | null) => ({
+    leadgenId,
+    pageId: PAGE_ID,
+    formId: FORM_A,
+    adId: null,
+    adgroupId: null,
+    campaignKey,
+    campaignName: campaignKey,
+    formName: null,
+    unassignedReason: campaignKey ? null : ('unknown_form' as const),
+    metaCreatedAt: null,
+    receivedAt,
+  });
+
+  it('zählt Leads pro Tag in der Zeitzone des Betrachters', () => {
+    const repository = new LeadRepository(openDatabase(':memory:'));
+    repository.insertIfNew(lead('heute', '2026-12-09T10:00:00.000Z', 'kampagne-a'));
+    // 23:30 UTC am 8.12. ist in Berlin (UTC+1) schon der 9.12.
+    repository.insertIfNew(lead('spaet', '2026-12-08T23:30:00.000Z', null));
+    repository.insertIfNew(lead('gestern', '2026-12-08T12:00:00.000Z', 'kampagne-b'));
+    repository.insertIfNew(lead('vorher', '2026-12-01T12:00:00.000Z', 'kampagne-a'));
+
+    const activity = repository.activity(new Date('2026-12-09T15:00:00.000Z'), 7, 60);
+
+    expect(activity.days).toHaveLength(7);
+    expect(activity.days.at(-1)).toEqual({
+      date: '2026-12-09',
+      counts: { 'kampagne-a': 1, unassigned: 1 },
+      total: 2,
+    });
+    expect(activity.days.at(-2)).toMatchObject({ date: '2026-12-08', total: 1 });
+    expect(activity.days[0]?.date).toBe('2026-12-03');
+    expect(activity.current).toBe(3);
+    expect(activity.previous).toBe(1);
+  });
+
+  it('liefert den Verlauf in /api/overview und prüft die Parameter', async () => {
+    const app = await createTestApp();
+    await postWebhook(app, leadgenPayload({ leadgenId: 'v-1', formId: FORM_A }));
+
+    const ok = await app.inject({ method: 'GET', url: '/api/overview?days=7&tz=60' });
+    const bad = await app.inject({ method: 'GET', url: '/api/overview?days=0' });
+
+    expect(ok.json().activity.days).toHaveLength(7);
+    expect(ok.json().activity.current).toBe(1);
+    expect(bad.statusCode).toBe(400);
+    await app.close();
   });
 });
 

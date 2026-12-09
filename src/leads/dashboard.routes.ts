@@ -1,4 +1,5 @@
 import type { FastifyPluginAsync } from 'fastify';
+import { z } from 'zod';
 
 import type { CampaignConfig } from './campaign-config.js';
 import type { LeadRepository } from './lead.repository.js';
@@ -31,8 +32,20 @@ export const dashboardRoutes: FastifyPluginAsync<DashboardRoutesOptions> = async
     for (const closeStream of openStreams) closeStream();
   });
 
-  app.get('/overview', async () => {
-    const counts = repository.counts(new Date());
+  const overviewQuery = z.object({
+    days: z.coerce.number().int().min(1).max(90).default(14),
+    // Minuten östlich von UTC, wie `-new Date().getTimezoneOffset()` im Browser
+    tz: z.coerce.number().int().min(-840).max(840).default(0),
+  });
+
+  app.get('/overview', async (request, reply) => {
+    const query = overviewQuery.safeParse(request.query);
+    if (!query.success) {
+      return reply.code(400).send({ error: 'invalid_query', message: 'Ungültige Parameter' });
+    }
+    const now = new Date();
+    const counts = repository.counts(now);
+    const activity = repository.activity(now, query.data.days, query.data.tz);
 
     return {
       page: campaigns ? { id: campaigns.pageId, name: campaigns.pageName ?? null } : null,
@@ -50,6 +63,7 @@ export const dashboardRoutes: FastifyPluginAsync<DashboardRoutesOptions> = async
         pending: counts.pending,
       },
       unassignedByReason: counts.unassignedByReason,
+      activity,
       graphApiVersion,
     };
   });
