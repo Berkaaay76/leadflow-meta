@@ -129,6 +129,77 @@ const demoLeads: DemoLead[] = [
   },
 ];
 
+/**
+ * Zusätzlicher Verlauf über vier Wochen, damit Tagesdiagramm und Vergleich mit dem
+ * Vorzeitraum etwas zeigen. Deterministisch (fester Startwert), damit Screenshots
+ * reproduzierbar bleiben; Namen und Adressen sind erfunden (example.com).
+ */
+const FIRST_NAMES = [
+  'Anna',
+  'Ben',
+  'Clara',
+  'David',
+  'Eva',
+  'Felix',
+  'Greta',
+  'Hannes',
+  'Ida',
+  'Jonas',
+  'Kira',
+  'Leon',
+  'Mia',
+  'Noah',
+  'Paula',
+  'Rafael',
+];
+const LAST_NAMES = [
+  'Becker',
+  'Schulz',
+  'Wagner',
+  'Klein',
+  'Wolf',
+  'Neumann',
+  'Schwarz',
+  'Braun',
+  'Krüger',
+  'Hartmann',
+  'Lange',
+  'Werner',
+];
+const INTERESTS = ['Website', 'Branding', 'Social Media', 'Beratung'];
+
+function* random(seed: number) {
+  for (;;) {
+    seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
+    yield seed / 2_147_483_648;
+  }
+}
+const rand = random(42);
+const next = () => rand.next().value as number;
+
+for (let day = 1; day < 28; day++) {
+  // Mehr Anfragen unter der Woche und ein leichter Aufwärtstrend zum heutigen Tag hin
+  const weekday = new Date(Date.now() - day * 86_400_000).getDay();
+  const base = weekday === 0 || weekday === 6 ? 1 : 3;
+  const count = Math.max(0, Math.round(base + (28 - day) / 9 + (next() - 0.5) * 3));
+  for (let i = 0; i < count; i++) {
+    const first = FIRST_NAMES[Math.floor(next() * FIRST_NAMES.length)]!;
+    const last = LAST_NAMES[Math.floor(next() * LAST_NAMES.length)]!;
+    const roll = next();
+    demoLeads.push({
+      name: `${first} ${last}`,
+      email: `${first}.${last}`.toLowerCase().replace('ü', 'ue') + '@example.com',
+      phone: `+49 30 5550 ${String(1000 + Math.floor(next() * 9000))}`,
+      formId: roll < 0.55 ? formA : roll < 0.93 ? formB : '200000000000099',
+      minutesAgo: day * 24 * 60 + Math.floor(next() * 10 * 60) + 7 * 60,
+      answers: {
+        'wofür_interessierst_du_dich?': INTERESTS[Math.floor(next() * INTERESTS.length)]!,
+      },
+      failed: next() < 0.03,
+    });
+  }
+}
+
 const now = Date.now();
 let created = 0;
 
