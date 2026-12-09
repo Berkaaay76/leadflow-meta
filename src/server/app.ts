@@ -11,6 +11,8 @@ import { LeadService } from '../leads/lead.service.js';
 import { GraphClient } from '../meta/graph-client.js';
 import { GraphLeadFetcher } from '../meta/graph-lead-fetcher.js';
 import type { LeadFetcher } from '../meta/lead-fetcher.js';
+import { MetaStatusService } from '../meta/meta-status.js';
+import { metaRoutes } from '../meta/meta.routes.js';
 import { webhookRoutes } from '../meta/webhook.routes.js';
 import { registerBasicAuth } from './basic-auth.js';
 import type { AppConfig } from './config.js';
@@ -19,6 +21,7 @@ import { healthRoutes } from './health.routes.js';
 declare module 'fastify' {
   interface FastifyInstance {
     leads: { repository: LeadRepository; service: LeadService };
+    metaStatus: MetaStatusService;
   }
 }
 
@@ -91,8 +94,10 @@ export async function buildApp(
         : graphClient && new GraphLeadFetcher(graphClient),
     logger: app.log,
   });
+  const metaStatus = new MetaStatusService({ config, campaigns, client: graphClient });
 
   app.decorate('leads', { repository, service });
+  app.decorate('metaStatus', metaStatus);
 
   app.addHook('onClose', async () => {
     // Laufende Lead-Abrufe noch abschließen, bevor die Datenbank geschlossen wird.
@@ -101,6 +106,7 @@ export async function buildApp(
   });
 
   await app.register(healthRoutes, { prefix: '/api', config, campaigns });
+  await app.register(metaRoutes, { prefix: '/api/meta', status: metaStatus });
   await app.register(webhookRoutes, {
     prefix: '/webhooks',
     appSecret: config.meta.appSecret,
