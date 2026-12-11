@@ -4,8 +4,9 @@ Die Prüfung folgt dem Weg, den ein Lead nimmt: **Meta → Tunnel → Webhook �
 Datenbank → Dashboard**. Jede Stufe setzt die vorige voraus. Deshalb lohnt es sich, in dieser
 Reihenfolge zu prüfen, statt an mehreren Stellen gleichzeitig zu ändern.
 
-> **Abkürzung:** `npm run meta:check` (oder `GET /api/meta/status`) prüft die Schritte 3–6
-> automatisch und sagt, was fehlt.
+> **Abkürzung:** `python manage.py meta_check` (oder die Seite **Verbindung** im Dashboard)
+> prüft die Schritte 3–6 automatisch und sagt, was fehlt. Im Container:
+> `docker compose exec app python manage.py meta_check`.
 
 ## 1. Läuft der Dienst?
 
@@ -29,7 +30,7 @@ curl https://<deine-domain>/api/health
 
 ## 3. Kennt Meta die richtige Webhook-URL?
 
-`npm run meta:check` → **Webhook-URL**. Dort muss die aktuelle URL `…/webhooks/meta` stehen, mit
+`python manage.py meta_check` → **Webhook-URL**. Dort muss die aktuelle URL `…/webhooks/meta` stehen, mit
 Objekt **Page** und Feld **leadgen**.
 
 - Steht dort eine alte Tunnel-URL: im App-Dashboard unter _Webhooks_ neu eintragen und bestätigen.
@@ -38,8 +39,8 @@ Objekt **Page** und Feld **leadgen**.
 
 ## 4. Ist die App für die Seite abonniert?
 
-`npm run meta:check` → **Seiten-Abo**. Ohne Abo schickt Meta für diese Seite gar nichts. Abhilfe:
-`POST /api/meta/subscribe`.
+`python manage.py meta_check` → **Seiten-Abo**. Ohne Abo schickt Meta für diese Seite gar nichts.
+Abhilfe: auf der Seite **Verbindung** „Seite jetzt abonnieren“ klicken.
 
 Häufig übersehen:
 
@@ -58,20 +59,18 @@ die Daten.
 Dann liegt das Problem beim **Abruf**, nicht beim Empfang. Der Lead steht mit Fehlergrund in der
 Datenbank, die Meldung erscheint im Dashboard und im Log:
 
-| Fehlergrund          | Bedeutung und Abhilfe                                                                        |
-| -------------------- | -------------------------------------------------------------------------------------------- |
-| `token_invalid`      | Token abgelaufen/widerrufen (Code 190) → `npm run meta:token -- --write`, Dienst neu starten |
-| `permission_missing` | Recht fehlt, meist `leads_retrieval` (Code 10/200), oder Leads Access Manager der Seite      |
-| `lead_not_found`     | Lead gelöscht oder gehört zu einer anderen Seite als der Token (Code 100/33)                 |
-| `rate_limited`       | Zu viele Anfragen → später erneut abrufen                                                    |
-| `meta_unavailable`   | Meta oder Netzwerk vorübergehend gestört (bereits automatisch wiederholt)                    |
-| `not_configured`     | `META_PAGE_ACCESS_TOKEN` fehlt                                                               |
+| Fehlergrund          | Bedeutung und Abhilfe                                                                                                           |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `token_invalid`      | Token abgelaufen/widerrufen (Code 190) → `python manage.py meta_token --write`, Dienst neu starten                              |
+| `app_blocked`        | Meta hat den API-Zugriff der App gesperrt (Code 200/5258005) → App-Dashboard öffnen, Warnung lesen; ein neuer Token hilft nicht |
+| `permission_missing` | Recht fehlt, meist `leads_retrieval` (Code 10/200), oder Leads Access Manager der Seite                                         |
+| `lead_not_found`     | Lead gelöscht oder gehört zu einer anderen Seite als der Token (Code 100/33)                                                    |
+| `rate_limited`       | Zu viele Anfragen → später erneut abrufen                                                                                       |
+| `meta_unavailable`   | Meta oder Netzwerk vorübergehend gestört (bereits automatisch wiederholt)                                                       |
+| `not_configured`     | `META_PAGE_ACCESS_TOKEN` fehlt                                                                                                  |
 
-Nach der Ursachenbehebung alle fehlgeschlagenen Abrufe nachholen:
-
-```bash
-curl -X POST http://localhost:3000/api/leads/refetch-failed
-```
+Nach der Ursachenbehebung alle fehlgeschlagenen Abrufe nachholen: im Dashboard-Hinweis
+„… konnten nicht vollständig abgerufen werden“ auf **Erneut abrufen** klicken.
 
 ## 6a. Lässt sich überhaupt ein Test-Lead erzeugen?
 

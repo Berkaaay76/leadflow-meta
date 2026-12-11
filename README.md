@@ -4,33 +4,34 @@ Ein kleiner Dienst, der neue **Meta Lead Ads** (Facebook/Instagram) per Webhook 
 vollständigen Lead bei Meta abruft, ihn der richtigen Kampagne zuordnet und in einem
 übersichtlichen Dashboard anzeigt.
 
-> **Status:** in Entwicklung. Webhook, Signaturprüfung, Duplikatschutz, Kampagnen-Zuordnung,
-> Lead-Abruf über die Graph API, verständliche Fehlermeldungen und das Dashboard sind fertig und
-> getestet. Es fehlt noch der End-to-End-Test mit einem echten Meta-Konto.
+Gebaut mit **Django 6**, **htmx** und **Tailwind CSS 4**, Datenbank **SQLite**, Betrieb in
+**Docker**.
 
 ## Inhalt
 
 - [Schnellstart](#schnellstart)
 - [Konfiguration](#konfiguration)
 - [Kampagnen-Zuordnung](#kampagnen-zuordnung)
-- [Meta-Einrichtung](#meta-einrichtung)
+- [Meta-Einrichtung und Rechte](#meta-einrichtung-und-rechte)
 - [So funktioniert die Verarbeitung](#so-funktioniert-die-verarbeitung)
 - [Fehler sichtbar machen](#fehler-sichtbar-machen)
 - [Dashboard](#dashboard)
-- [API](#api)
 - [Entwicklung](#entwicklung)
 - [Tests](#tests)
 - [Projektstruktur](#projektstruktur)
-- [Betrieb auf einem Server (Hetzner)](#betrieb-auf-einem-server-hetzner)
+- [Betrieb auf einem Server](#betrieb-auf-einem-server)
+- [Was für den Live-Betrieb noch fehlt](#was-für-den-live-betrieb-noch-fehlt)
+- [Risiken und Grenzen](#risiken-und-grenzen)
+- [Einsatz von KI-Werkzeugen](#einsatz-von-ki-werkzeugen)
 
 ## Schnellstart
 
 Voraussetzung: [Docker](https://docs.docker.com/get-docker/) mit Compose.
 
 ```bash
-cp .env.example .env                                  # Werte eintragen, siehe docs/meta-setup.md
+cp .env.example .env                                    # Werte eintragen, siehe docs/meta-setup.md
 cp config/campaigns.example.json config/campaigns.json  # eigene Seiten- und Formular-IDs eintragen
-docker compose up --build                             # Dashboard: http://localhost:3000
+docker compose up --build                               # Dashboard: http://localhost:3000
 ```
 
 Mit öffentlichem HTTPS-Tunnel, damit Meta den Webhook erreicht:
@@ -39,25 +40,31 @@ Mit öffentlichem HTTPS-Tunnel, damit Meta den Webhook erreicht:
 docker compose --profile tunnel up --build
 ```
 
-Der ngrok-Inspector unter <http://localhost:4040> zeigt jede eingehende Anfrage von Meta.
+Der ngrok-Inspector unter <http://localhost:4040> zeigt jede eingehende Anfrage von Meta. Beim
+Start legt der Container die Datenbank an (`migrate`) und startet dann Gunicorn auf Port 3000.
 
 ## Konfiguration
 
 Die gesamte Konfiguration läuft über Umgebungsvariablen in `.env`. Die Datei wird nie
-committet. Eine kommentierte Vorlage liegt in [`.env.example`](.env.example).
+committet, ebenso wenig `config/campaigns.json`. Eine kommentierte Vorlage liegt in
+[`.env.example`](.env.example).
 
 | Variable                                | Pflicht   | Beschreibung                                                                        |
 | --------------------------------------- | --------- | ----------------------------------------------------------------------------------- |
-| `META_APP_ID`                           | empfohlen | Prüft Token (Ablauf, Rechte) und Webhook-Abo; für `npm run meta:token`              |
+| `DJANGO_SECRET_KEY`                     | ja        | Zufälliger Schlüssel für Django (`openssl rand -hex 32`)                            |
+| `META_APP_ID`                           | empfohlen | Prüft Token (Ablauf, Rechte) und Webhook-Abo; für `meta_token`                      |
 | `META_APP_SECRET`                       | ja¹       | Prüft die Signatur eingehender Webhooks, signiert Graph-Aufrufe (`appsecret_proof`) |
 | `META_VERIFY_TOKEN`                     | ja¹       | Bestätigt die Webhook-URL gegenüber Meta                                            |
 | `META_PAGE_ACCESS_TOKEN`                | ja¹       | Ruft die vollständigen Leads über die Graph API ab                                  |
 | `META_GRAPH_API_VERSION`                | nein      | Standard `v27.0`                                                                    |
 | `DASHBOARD_USER` / `DASHBOARD_PASSWORD` | nein      | Schützt das Dashboard per Basic Auth                                                |
+| `TIME_ZONE`                             | nein      | Tagesgrenzen im Diagramm, Standard `Europe/Berlin`                                  |
 | `NGROK_AUTHTOKEN` / `NGROK_DOMAIN`      | lokal     | Tunnel für die lokale Entwicklung                                                   |
+| `DOMAIN`                                | Server    | Öffentliche Domain für Caddy und Django (`ALLOWED_HOSTS`)                           |
 
-¹ Der Dienst startet auch ohne diese Werte. Er meldet dann im Log und unter `/api/health`, was
-fehlt, statt still abzustürzen.
+¹ Der Dienst startet auch ohne diese Werte. Er zeigt dann im Dashboard und unter `/api/health`,
+was fehlt, statt still abzustürzen. Eine fehlerhafte Konfiguration (z. B. eine nicht numerische
+App-ID) bricht den Start dagegen mit einer lesbaren Meldung ab.
 
 ## Kampagnen-Zuordnung
 
@@ -83,7 +90,7 @@ in [`config/campaigns.example.json`](config/campaigns.example.json):
 }
 ```
 
-Regeln, in dieser Reihenfolge ([`campaign-resolver.ts`](src/leads/campaign-resolver.ts)):
+Regeln, in dieser Reihenfolge ([`leads/campaigns.py`](leads/campaigns.py)):
 
 1. Lead von einer **fremden Seite**: _nicht zugeordnet_, auch wenn die Formular-ID bekannt wäre.
    Die eigene Seite ist die Vertrauensgrenze.
@@ -91,17 +98,29 @@ Regeln, in dieser Reihenfolge ([`campaign-resolver.ts`](src/leads/campaign-resol
 3. **Unbekanntes Formular**: _nicht zugeordnet_.
 4. Keine `campaigns.json` vorhanden: alle Leads _nicht zugeordnet_ (der Dienst läuft trotzdem).
 
-Die Konfiguration wird beim Start geprüft. Doppelte Formular-IDs oder ungültige IDs brechen den
-Start mit einer klaren Meldung ab, denn eine falsche Zuordnung wäre schlimmer als keine.
+Die Datei wird beim Start geprüft. Doppelte oder ungültige IDs brechen den Start mit einer klaren
+Meldung ab, denn eine falsche Zuordnung wäre schlimmer als keine. Änderungen brauchen einen
+Neustart (`docker compose restart app`).
 
 **Warum über das Formular und nicht über die Meta-Kampagne?** Test-Leads aus dem Lead Ads Testing
 Tool gehören zu keiner Werbeanzeige und haben deshalb weder `ad_id` noch `campaign_id`. Die
 Zuordnung über das Formular funktioniert für Test-Leads und echte Anzeigen gleichermaßen.
 
-## Meta-Einrichtung
+## Meta-Einrichtung und Rechte
 
-Die Schritt-für-Schritt-Anleitung mit allen benötigten Rechten und deren Begründung steht in
-**[docs/meta-setup.md](docs/meta-setup.md)**.
+Die Schritt-für-Schritt-Anleitung steht in **[docs/meta-setup.md](docs/meta-setup.md)**. Kurz
+die benötigten Rechte und warum:
+
+| Berechtigung            | Wofür                                                                                 |
+| ----------------------- | ------------------------------------------------------------------------------------- |
+| `leads_retrieval`       | Lead-Inhalte (Name, E-Mail, Antworten) über `GET /{leadgen_id}` lesen                 |
+| `pages_manage_metadata` | App per `POST /{page-id}/subscribed_apps` für die Webhooks der Seite abonnieren       |
+| `pages_show_list`       | Verwaltete Seiten auflisten (`/me/accounts`) und so den Seiten-Token erhalten         |
+| `pages_read_engagement` | Von Meta für den Lead-Abruf mit Seiten-Token vorausgesetzt                            |
+| `pages_manage_ads`      | Lead-Formulare der Seite lesen (`/leadgen_forms`), z. B. um Formular-IDs zu ermitteln |
+
+Nicht benötigt wird `ads_management`: Die Zuordnung läuft über das Formular, nicht über Anzeige
+oder Kampagne.
 
 ## So funktioniert die Verarbeitung
 
@@ -109,18 +128,18 @@ Die Schritt-für-Schritt-Anleitung mit allen benötigten Rechten und deren Begr�
 sequenceDiagram
     participant Meta
     participant W as POST /webhooks/meta
-    participant S as LeadService
+    participant S as leads.services
     participant DB as SQLite
     participant G as Graph API
 
     Meta->>W: leadgen-Meldung (nur IDs) + X-Hub-Signature-256
-    W->>W: HMAC-SHA256 über Roh-Body prüfen
+    W->>W: HMAC-SHA256 über die Roh-Bytes prüfen
     alt Signatur fehlt oder falsch
         W-->>Meta: 401
     else Signatur gültig
         W->>S: ingest(leadgen_id, page_id, form_id)
         S->>S: Kampagne zuordnen
-        S->>DB: INSERT … ON CONFLICT (leadgen_id) DO NOTHING
+        S->>DB: Lead anlegen (leadgen_id ist UNIQUE)
         W-->>Meta: 200 OK (sofort)
         S-)G: GET /{leadgen_id} (im Hintergrund)
         G--)S: Name, E-Mail, Formularfelder
@@ -129,26 +148,31 @@ sequenceDiagram
 ```
 
 - **Schnell antworten:** Meta erwartet zügig ein `200 OK` und wiederholt die Meldung sonst bis zu
-  36 Stunden lang. Der Abruf bei Meta läuft deshalb erst nach der Antwort.
+  36 Stunden lang. Der Abruf bei Meta läuft deshalb erst nach der Antwort, in einem kleinen
+  Thread-Pool.
 - **Duplikatschutz in der Datenbank:** Die `leadgen_id` ist `UNIQUE`. Auch gleichzeitig
-  eintreffende Meldungen erzeugen nur einen Datensatz, ohne Lücke zwischen „prüfen“ und
-  „einfügen“. Jede Meldung wird zusätzlich in `webhook_events` protokolliert (`created` /
-  `duplicate`).
+  eintreffende Meldungen erzeugen nur einen Datensatz; die zweite läuft in den
+  `IntegrityError` und wird als Duplikat verbucht. Jede Meldung landet zusätzlich in
+  `WebhookEvent` (`created` / `duplicate`).
 - **Kein Lead geht verloren:** Scheitert der Abruf (z. B. abgelaufener Token), bleibt der Lead mit
   verständlichem Fehlergrund gespeichert. Trifft dieselbe Meldung erneut ein, wird der Abruf
   nachgeholt.
+- **Sicherer Abruf:** Der Token geht als `Authorization`-Header raus, nie in der URL. Jeder Aufruf
+  ist zusätzlich mit `appsecret_proof` signiert. Vorübergehende Fehler (5xx, Netzwerk) werden
+  zweimal mit kurzer Pause wiederholt, dauerhafte (z. B. Token ungültig) nicht.
 
 ## Fehler sichtbar machen
 
-Der Dienst stürzt bei Problemen mit Meta nicht still ab. Er sagt, **was fehlt und was zu tun ist**,
-und zwar an drei Stellen:
+Bei Problemen mit Meta sagt der Dienst, **was fehlt und was zu tun ist**, und zwar an drei
+Stellen:
 
-1. **Beim Start** prüft er die Meta-Anbindung und schreibt jedes Problem mit Lösungshinweis ins
-   Log.
-2. **Am Lead:** Scheitert der Abruf, bleibt der Lead gespeichert und trägt einen Fehlergrund, z. B.
-   _„Der Zugangsschlüssel ist abgelaufen. Erzeuge einen dauerhaften Seiten-Token (npm run
-   meta:token) …“_. Die Originalmeldung von Meta mit Fehlercode hängt zur Fehlersuche an.
-3. **Auf Abruf** zeigen `npm run meta:check` bzw. `GET /api/meta/status` den Zustand der Anbindung:
+1. **Am Lead:** Scheitert der Abruf, trägt der Lead einen Fehlergrund, z. B. _„Der
+   Zugangsschlüssel (META_PAGE_ACCESS_TOKEN) ist abgelaufen. Erzeuge einen dauerhaften
+   Seiten-Token (python manage.py meta_token) …“_. Die Originalmeldung von Meta mit Fehlercode
+   hängt zur Fehlersuche an.
+2. **Im Dashboard:** Ein Hinweis oben auf jeder Seite nennt das erste Problem der Anbindung und
+   die Zahl der unvollständigen Leads, mit „Erneut abrufen“.
+3. **Auf der Seite „Verbindung“** und per `python manage.py meta_check`:
 
 ```
 Meta-Anbindung (Graph API v27.0)
@@ -163,151 +187,208 @@ Meta-Anbindung (Graph API v27.0)
 
 | Meta-Fehler                 | Code           | Meldung im Dienst                                                   |
 | --------------------------- | -------------- | ------------------------------------------------------------------- |
-| Token abgelaufen/widerrufen | 190, 102       | Token neu erzeugen (`npm run meta:token`), Dienst neu starten       |
+| Token abgelaufen/widerrufen | 190, 102       | Token neu erzeugen (`meta_token`), Dienst neu starten               |
 | Berechtigung fehlt          | 10, 2xx        | Fehlendes Recht (meist `leads_retrieval`) oder Leads Access Manager |
+| App von Meta gesperrt       | 200/5258005    | Im App-Dashboard nachsehen – ein neuer Token hilft hier nicht       |
 | Lead nicht sichtbar         | 100/33         | Lead gelöscht oder gehört zu einer anderen Seite                    |
 | Rate Limit                  | 4, 17, 32, 613 | Später erneut abrufen                                               |
-| Meta/Netzwerk gestört       | 1, 2, 5xx      | Wird automatisch wiederholt (2×, mit Backoff)                       |
+| Meta/Netzwerk gestört       | 1, 2, 5xx      | Wird automatisch wiederholt                                         |
 
-Nach dem Beheben holt `POST /api/leads/refetch-failed` alle fehlgeschlagenen Abrufe nach.
 Die Prüfreihenfolge, wenn gar keine Leads ankommen, steht in
 **[docs/troubleshooting.md](docs/troubleshooting.md)**.
-
-**Sicherheit beim Abruf:** Der Token geht als `Authorization`-Header raus, nie in der URL. Jeder
-Aufruf ist zusätzlich mit `appsecret_proof` signiert, sodass ein abgegriffener Token allein nicht
-genügt.
 
 ## Dashboard
 
 Das Dashboard zeigt alle Leads mit Name, Kontakt, Formular, Kampagne, Eingangszeit und Status. Es
 ist für Desktop und Handy gebaut (Seitenleiste bzw. Menü, Tabelle bzw. Liste) und hat ein helles
-und ein dunkles Farbschema (Standard: wie das Betriebssystem). Es hat drei Bereiche:
+und ein dunkles Farbschema (Standard: wie das Betriebssystem).
 
 - **Übersicht (`/`):** Kennzahlen für 7, 14 oder 30 Tage mit Vergleich zum Vorzeitraum,
   Zuordnungs- und Abrufquote, ein Tagesdiagramm nach Kampagne (mit Tooltip, Legende und
   Tabellenansicht), die Verteilung auf die Kampagnen und die neuesten Leads.
 - **Leads (`/leads`):** Reiter je Kampagne und „Nicht zugeordnet“, Suche nach Name, E-Mail und
   Telefon (<kbd>⌘</kbd>/<kbd>Strg</kbd>+<kbd>K</kbd>), Statusfilter und seitenweise Anzeige. Die
-  Filter stehen in der URL, gefilterte Ansichten lassen sich also teilen.
-- **Verbindung (`/verbindung`):** die Prüfung der Meta-Anbindung als Schrittfolge (Konfiguration,
-  Token, Seite, Webhook-URL, Seiten-Abo), mit Lösungshinweisen, der Schaltfläche „Seite jetzt
-  abonnieren“ und der hinterlegten Kampagnen-Zuordnung.
-
-Dazu kommt:
-
-- **Nicht zugeordnet** ist überall gelb markiert. Der Grund steht direkt darunter (fremde Seite,
-  unbekanntes Formular, keine Konfiguration) und wird in der Detailansicht erklärt.
-- **Live:** Neue Leads erscheinen ohne Neuladen, über Server-Sent Events (`/api/events`), mit
-  kurzer Hervorhebung und Hinweis.
+  Filter stehen in der URL, gefilterte Ansichten lassen sich teilen.
+- **Verbindung (`/verbindung`):** die Prüfung der Meta-Anbindung als Schrittfolge, mit
+  Lösungshinweisen, der Schaltfläche „Seite jetzt abonnieren“ und der Kampagnen-Zuordnung.
 - **Detailansicht:** Kontakt mit E-Mail-, Anruf- und Kopier-Schaltflächen, alle
   Formularantworten, die Zuordnung mit Begründung, ein Verlauf (ausgefüllt → Webhook → zugeordnet
-  → abgerufen) und die technischen IDs. Bei einem fehlgeschlagenen Abruf erscheinen die
-  Fehlermeldung und „Erneut abrufen“.
-- **Hinweise:** Ein Problem mit der Meta-Anbindung oder fehlgeschlagene Abrufe stehen oben auf
-  jeder Seite, mit der passenden Aktion.
+  → abgerufen) und die technischen IDs.
+- **Nicht zugeordnet** ist überall gelb markiert, der Grund steht dabei.
+- **Live:** Neue Leads erscheinen ohne Neuladen, mit kurzer Hervorhebung und Hinweis.
 - **Leerzustand:** Ohne Leads erklärt das Dashboard die drei Schritte bis zum ersten Test-Lead.
+
+**Technik:** Die Seiten rendert Django auf dem Server. htmx tauscht beim Filtern, Blättern und
+Öffnen eines Leads nur die betroffenen Teile aus und hält die URL aktuell. Für die
+Live-Aktualisierung fragt die Seite alle 5 Sekunden `/teile/live` ab; der Server antwortet mit
+`204`, solange sich nichts geändert hat. Das wenige JavaScript (Farbschema, Dialoge, Hinweise)
+steht in [`dashboard/static/dashboard/app.js`](dashboard/static/dashboard/app.js).
 
 Ist `DASHBOARD_USER`/`DASHBOARD_PASSWORD` gesetzt, ist das Dashboard per Basic Auth geschützt. Der
 Webhook, der Health-Check und die Datenschutzseite bleiben öffentlich.
 
-## API
+### Endpunkte
 
-| Methode & Pfad                   | Zweck                                                                |
-| -------------------------------- | -------------------------------------------------------------------- |
-| `GET /webhooks/meta`             | Verifizierung der Callback-URL durch Meta                            |
-| `POST /webhooks/meta`            | Lead-Meldungen von Meta (signiert)                                   |
-| `GET /api/health`                | Liveness-Check (Docker), ohne Login                                  |
-| `GET /api/meta/status`           | Zustand der Meta-Anbindung (`?refresh=true` ohne Cache)              |
-| `POST /api/meta/subscribe`       | App für `leadgen`-Webhooks der Seite abonnieren                      |
-| `GET /api/overview`              | Kennzahlen und Tagesverlauf (`days` 1–90, `tz` Minuten zu UTC)       |
-| `GET /api/events`                | Live-Aktualisierung (Server-Sent Events)                             |
-| `GET /api/leads`                 | Leads, neueste zuerst (`campaign`, `status`, `q`, `limit`, `offset`) |
-| `GET /api/leads/:id`             | Ein Lead mit allen Formularfeldern                                   |
-| `POST /api/leads/:id/refetch`    | Einen Lead erneut bei Meta abrufen                                   |
-| `POST /api/leads/refetch-failed` | Alle fehlgeschlagenen Abrufe wiederholen                             |
+| Methode & Pfad               | Zweck                                               |
+| ---------------------------- | --------------------------------------------------- |
+| `GET /webhooks/meta`         | Verifizierung der Callback-URL durch Meta           |
+| `POST /webhooks/meta`        | Lead-Meldungen von Meta (signiert, ohne CSRF-Token) |
+| `GET /api/health`            | Liveness-Check für Docker, ohne Login               |
+| `GET /datenschutz.html`      | Datenschutzhinweise (für die Meta-App erforderlich) |
+| `/`, `/leads`, `/verbindung` | Dashboard                                           |
 
 ## Entwicklung
 
-Voraussetzung: Node.js 24 (siehe `.nvmrc`).
+Voraussetzung: Python 3.12 und [uv](https://docs.astral.sh/uv/).
 
 ```bash
-npm install
-npm run dev        # Fastify (Port 3000) + Vite-Dev-Server mit Hot Reload (Port 5173)
-npm test           # Tests (Vitest)
-npm run check      # Lint + Formatierung + Typecheck + Tests – läuft auch in der CI
+uv sync                                   # Abhängigkeiten in .venv
+uv run python manage.py tailwind          # CSS bauen (lädt beim ersten Mal das Tailwind-CLI)
+uv run python manage.py migrate
+uv run python manage.py runserver 3000
 ```
 
-### Hilfsskripte
+Für Änderungen an Templates läuft `uv run python manage.py tailwind --watch` nebenher. Lokal
+reicht `DJANGO_DEBUG=true` in der `.env`; dann ist auch kein `DJANGO_SECRET_KEY` nötig.
 
 ```bash
-npm run meta:token -- --write   # Explorer-Token → dauerhafter Seiten-Token in .env
-npm run meta:check              # Meta-Anbindung prüfen (Exit-Code 1 bei Fehlern)
-npm run demo:seed               # erfundene Demo-Leads über vier Wochen (--reset / --clear)
+uv run ruff check . && uv run ruff format --check .   # Lint und Formatierung (wie in der CI)
+uv run pytest                                         # Tests
 ```
 
-Die Demo-Leads dienen nur der Entwicklung (Präfix `demo-`, Adressen unter `example.com`). Für
-Screenshots und Video werden echte Test-Leads aus dem Lead Ads Testing Tool verwendet.
+### Befehle
+
+```bash
+python manage.py meta_token --write   # Explorer-Token → dauerhafter Seiten-Token in .env
+python manage.py meta_check           # Meta-Anbindung prüfen (Exit-Code 1 bei Fehlern)
+python manage.py seed_demo            # erfundene Demo-Leads über vier Wochen (--reset / --clear)
+python manage.py simulate_webhook     # signierte Test-Meldung an den laufenden Dienst
+```
+
+Im Container jeweils mit `docker compose exec app` davor. Die Demo-Leads dienen nur der
+Entwicklung (Präfix `demo-`, Adressen unter `example.com`). Für Screenshots und Video werden
+echte Test-Leads aus dem Lead Ads Testing Tool verwendet.
 
 ### Webhooks lokal simulieren
 
-Ohne Meta-Konto lässt sich der Webhook mit korrekt signierten Meldungen testen. Das Skript nutzt
+Ohne Meta-Konto lässt sich der Webhook mit korrekt signierten Meldungen testen. Der Befehl nutzt
 `META_APP_SECRET` aus der `.env`:
 
 ```bash
-npm run webhook:simulate -- --form a               # Lead aus Formular A → Kampagne A
-npm run webhook:simulate -- --form b --twice       # doppelte Meldung → nur ein Lead
-npm run webhook:simulate -- --form unknown         # unbekanntes Formular → nicht zugeordnet
-npm run webhook:simulate -- --foreign-page         # fremde Seite → nicht zugeordnet
-npm run webhook:simulate -- --bad-signature        # gefälschte Signatur → 401
+python manage.py simulate_webhook --form a            # Lead aus Formular A → Kampagne A
+python manage.py simulate_webhook --form b --twice    # doppelte Meldung → nur ein Lead
+python manage.py simulate_webhook --form unknown      # unbekanntes Formular → nicht zugeordnet
+python manage.py simulate_webhook --foreign-page      # fremde Seite → nicht zugeordnet
+python manage.py simulate_webhook --bad-signature     # gefälschte Signatur → 401
 ```
 
 ## Tests
 
 ```bash
-npm test
+uv run pytest
 ```
 
-| Anforderung                | Testdatei                                                                                                                        |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| 2 – Echtheit prüfen        | [`tests/signature.test.ts`](tests/signature.test.ts)                                                                             |
-| 4 – Keine Dubletten        | [`tests/deduplication.test.ts`](tests/deduplication.test.ts)                                                                     |
-| 5 – Richtig zuordnen       | [`tests/campaign-resolver.test.ts`](tests/campaign-resolver.test.ts)                                                             |
-| 1, 3 – Webhook & Abruf     | [`tests/webhook.test.ts`](tests/webhook.test.ts), [`tests/lead-fetch.integration.test.ts`](tests/lead-fetch.integration.test.ts) |
-| 3, 6 – Graph API & Fehler  | [`tests/graph-client.test.ts`](tests/graph-client.test.ts)                                                                       |
-| 6 – Fehler sichtbar machen | [`tests/meta-status.test.ts`](tests/meta-status.test.ts)                                                                         |
-| 7 – Speichern & anzeigen   | [`tests/dashboard-api.test.ts`](tests/dashboard-api.test.ts)                                                                     |
+| Anforderung                  | Tests                                                                                                  |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------ |
+| 1 – Webhook-Verifizierung    | [`tests/test_webhook.py`](tests/test_webhook.py) (`TestVerifizierung`)                                 |
+| 2 – Ungültige Signatur       | [`tests/test_signature.py`](tests/test_signature.py), `TestSignaturpruefung`                           |
+| 3 – Vollständigen Lead holen | [`tests/test_webhook.py`](tests/test_webhook.py), [`tests/test_graph.py`](tests/test_graph.py)         |
+| 4 – Keine Dubletten          | [`tests/test_deduplication.py`](tests/test_deduplication.py)                                           |
+| 5 – Richtig zuordnen         | [`tests/test_campaigns.py`](tests/test_campaigns.py)                                                   |
+| 6 – Fehler verständlich      | [`tests/test_meta_status.py`](tests/test_meta_status.py), [`tests/test_graph.py`](tests/test_graph.py) |
+| 7, 8 – Speichern & anzeigen  | [`tests/test_dashboard.py`](tests/test_dashboard.py)                                                   |
 
-Die Tests laufen gegen eine In-Memory-SQLite-Datenbank und eine simulierte Graph API. Es braucht
-also weder ein Meta-Konto noch ein Netzwerk.
+Die Tests laufen gegen eine temporäre SQLite-Datenbank und eine simulierte Graph API
+(`httpx.MockTransport`). Es braucht also weder ein Meta-Konto noch Netzwerk. Der Dedup-Test
+schickt dieselbe Meldung aus vier Threads gleichzeitig.
 
 ## Projektstruktur
 
 ```
-├── src/
-│   ├── server/          Fastify-Setup, Konfiguration, Health-Check, Dashboard-Login
-│   ├── meta/            Meta-spezifisch: Webhook, Signatur, Graph-API-Client, Fehler, Status-Check
-│   ├── leads/           Fachlogik: Kampagnen-Zuordnung, Lead-Service, Datenzugriff
-│   └── db/              SQLite-Verbindung und Migrationen
-├── web/                 React-Dashboard (Vite + Tailwind CSS)
-├── config/              Kampagnen-Zuordnung (Vorlage; echte Datei wird nicht committet)
-├── scripts/             Hilfsskripte: Webhook-Simulation, Meta-Prüfung, Token, Demo-Daten
-├── tests/               Tests (Vitest)
-├── docs/                Meta-Einrichtung und weitere Dokumentation
-├── deploy/              Produktions-Setup: Docker Compose + Caddy (automatisches HTTPS)
-├── Dockerfile           Multi-Stage-Build, läuft als Nicht-Root-User
+├── leadflow/        Django-Projekt: Einstellungen, Konfiguration aus .env, Basic Auth, Health-Check
+├── meta/            Meta-spezifisch: Webhook, Signatur, Graph-API-Client, Lead-Abruf, Status-Prüfung
+├── leads/           Fachlogik: Modelle, Kampagnen-Zuordnung, Verarbeitung, Demo-Daten
+├── dashboard/       Oberfläche: Views, Templates (htmx), Tailwind-Quelle, Icons, Schrift
+├── config/          Kampagnen-Zuordnung (Vorlage; die echte Datei wird nicht committet)
+├── public/          Datenschutzseite und Favicon
+├── tests/           Tests (pytest)
+├── docs/            Meta-Einrichtung und Fehlersuche
+├── deploy/          Produktion: Docker Compose + Caddy (automatisches HTTPS)
+├── Dockerfile       Mehrstufiger Build, läuft als Nicht-Root-User
 └── docker-compose.yml   Lokaler Betrieb inkl. optionalem ngrok-Tunnel
 ```
 
-## Betrieb auf einem Server (Hetzner)
+## Betrieb auf einem Server
 
-Für einen öffentlichen Server liegt in [`deploy/`](deploy) ein Compose-Setup mit
-[Caddy](https://caddyserver.com) als Reverse Proxy bereit. Caddy besorgt automatisch ein
-Let's-Encrypt-Zertifikat. Meta akzeptiert nur Webhook-URLs mit gültigem HTTPS.
+Für einen öffentlichen Server (z. B. Hetzner Cloud) liegt in [`deploy/`](deploy) ein
+Compose-Setup mit [Caddy](https://caddyserver.com) als Reverse Proxy. Caddy besorgt automatisch
+ein Let's-Encrypt-Zertifikat; Meta akzeptiert nur Webhook-URLs mit gültigem HTTPS.
 
 ```bash
-# auf dem Server, im Repo-Verzeichnis; DNS-A-Record der Domain zeigt auf den Server
+# auf dem Server, im Repo-Verzeichnis; der DNS-A-Record der Domain zeigt auf den Server
 echo "DOMAIN=leads.example.com" >> .env
 docker compose -f deploy/docker-compose.prod.yml --env-file .env up -d --build
 ```
 
 Die SQLite-Datenbank liegt im Docker-Volume `leadflow-data`.
+
+## Was für den Live-Betrieb noch fehlt
+
+Der Prototyp läuft mit einer eigenen Testseite und Standard Access. Für den Einsatz mit
+Kundenseiten fehlt:
+
+- **App-Prüfung (App Review):** `leads_retrieval`, `pages_manage_metadata`, `pages_show_list`,
+  `pages_read_engagement` und `pages_manage_ads` brauchen _Advanced Access_, sobald Seiten im
+  Spiel sind, auf die die App-Rollen keinen Zugriff haben. Meta verlangt dafür je Recht eine
+  Begründung und einen Screencast des Ablaufs.
+- **Unternehmensverifizierung:** Voraussetzung für Advanced Access. Läuft über das Business
+  Portfolio der Agentur (Handelsregister, Adresse, Domain).
+- **Datenschutz-URL:** `/datenschutz.html` ist ein Platzhalter für die App-Einstellungen. Live
+  braucht es echte Datenschutzhinweise mit Verantwortlichem, Zweck, Speicherdauer und
+  Löschweg, dazu ein Impressum und eine Anleitung zur Datenlöschung (Data Deletion URL).
+- **Token ohne Personenbindung:** Statt des Seiten-Tokens eines persönlichen Kontos ein
+  System-User-Token aus dem Business Manager, damit die Anbindung nicht an einer Person hängt.
+- **Zugriff auf Kundenseiten:** Die Agentur braucht über den Business Manager Zugriff auf die
+  Seite und im Leads Access Manager der Seite die Freigabe für die App.
+- **Betrieb:** feste Domain mit HTTPS, Backup des Volumes, Monitoring auf `/api/health` und auf
+  fehlgeschlagene Abrufe, ein echtes Login statt Basic Auth, wenn mehrere Personen arbeiten.
+- **Datenschutz im Betrieb:** Auftragsverarbeitungsvertrag mit dem Kunden, Löschfristen für
+  Leads, Zugriff nur für berechtigte Personen.
+
+## Risiken und Grenzen
+
+- **Webhooks sind nicht garantiert.** Meta wiederholt fehlgeschlagene Zustellungen bis zu 36
+  Stunden, danach ist die Meldung weg. Ein Abgleich über `GET /{form-id}/leads` (z. B. stündlich)
+  würde verpasste Leads nachholen; den gibt es noch nicht.
+- **Token kann jederzeit ungültig werden:** Passwortänderung, entfernte Rechte, ein Wechsel der
+  Seitenrollen. Der Dienst meldet das sichtbar, holt die Leads aber erst nach einem neuen Token
+  nach.
+- **Meta kann die App sperren** (Richtlinien, Datennutzungsprüfung). Dann scheitert jeder Aufruf
+  mit „API access blocked“, bis die Sperre im App-Dashboard aufgehoben ist.
+- **API-Versionen laufen aus:** Jede Graph-API-Version wird etwa zwei Jahre unterstützt.
+  `META_GRAPH_API_VERSION` muss rechtzeitig angehoben und getestet werden.
+- **Abruf im Prozess:** Wird der Container genau während eines Abrufs neu gestartet, bleibt der
+  Lead auf „Wird abgerufen“ stehen. Eine Job-Queue (z. B. das Tasks-Framework von Django 6 mit
+  Datenbank-Backend) würde das lösen; für die Lead-Menge einer Kampagne reicht der Thread-Pool.
+- **Eine Instanz, SQLite:** gut für einen Kunden und einige tausend Leads; für mehrere Instanzen
+  oder viele Mandanten wäre PostgreSQL der nächste Schritt.
+- **Personenbezogene Daten:** Name, E-Mail und Telefon liegen unverschlüsselt in SQLite.
+  Basic Auth schützt das Dashboard nur, wenn HTTPS aktiv ist (Caddy bzw. ngrok).
+- **Formularwechsel:** Ein neues oder dupliziertes Formular landet bei „nicht zugeordnet“, bis
+  seine ID in `config/campaigns.json` steht. Das ist gewollt, muss aber bei jeder neuen Kampagne
+  mitgepflegt werden.
+
+## Einsatz von KI-Werkzeugen
+
+Bei diesem Projekt habe ich Claude (Anthropic) über Claude Code als Programmierassistenten
+eingesetzt, und zwar für:
+
+- Recherche zu Details der Meta-Graph-API (Fehlercodes, Rechte, Webhook-Format) und Abgleich mit
+  der offiziellen Dokumentation,
+- Vorschläge und Umsetzung von Code, Tests und Templates, die ich geprüft, getestet und
+  angepasst habe,
+- die Umstellung des ursprünglichen Node/React-Prototyps auf Django und htmx,
+- Formulierung und Korrekturlesen der Dokumentation.
+
+Anforderungsanalyse, Architekturentscheidungen, die Einrichtung der Meta-App und der Testseite
+sowie die Tests mit echten Test-Leads habe ich selbst gemacht.

@@ -25,7 +25,7 @@ flowchart LR
 | App-ID                | App-Dashboard → App-Einstellungen     | `META_APP_ID`            |
 | App Secret            | App-Dashboard → App-Einstellungen     | `META_APP_SECRET`        |
 | Verify Token          | denkst du dir aus                     | `META_VERIFY_TOKEN`      |
-| Page Access Token     | `npm run meta:token`                  | `META_PAGE_ACCESS_TOKEN` |
+| Page Access Token     | `python manage.py meta_token`         | `META_PAGE_ACCESS_TOKEN` |
 | ngrok Authtoken       | dashboard.ngrok.com                   | `NGROK_AUTHTOKEN`        |
 | ngrok Domain          | dashboard.ngrok.com → Domains         | `NGROK_DOMAIN`           |
 | Seiten- & Formular-ID | Graph API Explorer (`/leadgen_forms`) | `config/campaigns.json`  |
@@ -115,15 +115,15 @@ etwa 1–2 Stunden ab. Deshalb tauschen wir ihn gegen einen **dauerhaften** Seit
 5. Den Token tauschen lassen (`META_APP_ID` und `META_APP_SECRET` müssen in der `.env` stehen):
 
    ```bash
-   npm run meta:token -- --write
+   python manage.py meta_token --write
    ```
 
-   Das Skript fragt nach dem Token aus dem Explorer. Es tauscht ihn gegen einen langlebigen
+   Der Befehl fragt nach dem Token aus dem Explorer. Es tauscht ihn gegen einen langlebigen
    Nutzer-Token, holt daraus den Seiten-Token **ohne Ablaufdatum** und schreibt ihn als
    `META_PAGE_ACCESS_TOKEN` in die `.env`. Ohne `--write` wird der Token nur angezeigt.
 
 <details>
-<summary>Alternativ von Hand, ohne Skript</summary>
+<summary>Alternativ von Hand, ohne den Befehl</summary>
 
 1. Den Token in den **Access Token Debugger** kopieren
    (<https://developers.facebook.com/tools/debug/accesstoken>) → **Zugriffsschlüssel verlängern**.
@@ -136,7 +136,7 @@ etwa 1–2 Stunden ab. Deshalb tauschen wir ihn gegen einen **dauerhaften** Seit
 Kontrolle:
 
 ```bash
-npm run meta:check
+python manage.py meta_check
 ```
 
 Der Check zeigt Typ, Ablaufdatum und fehlende Berechtigungen des Tokens.
@@ -196,11 +196,7 @@ mit einer Rolle in der App (du als Admin) und deren eigene Seiten beteiligt sind
 ### Schritt 11: App für die Seite abonnieren
 
 Die App bekommt Webhooks einer Seite erst, wenn sie auf der Seite **installiert** ist. Am
-einfachsten über leadflow selbst:
-
-```bash
-curl -X POST http://localhost:3000/api/meta/subscribe
-```
+einfachsten über leadflow selbst: Dashboard → **Verbindung** → „Seite jetzt abonnieren“.
 
 Oder im Explorer mit dem Seiten-Token:
 
@@ -243,24 +239,24 @@ Hier muss deine App in `data` auftauchen.
 ## Alles prüfen
 
 ```bash
-npm run meta:check
+python manage.py meta_check
 ```
 
 Der Befehl prüft der Reihe nach Konfiguration, Token (Gültigkeit, Typ, Ablauf, Rechte), Seite,
-Webhook-URL im App-Dashboard und das Abo der Seite. Dieselbe Prüfung liefert
-`GET /api/meta/status`. Wenn trotzdem keine Leads ankommen, hilft
+Webhook-URL im App-Dashboard und das Abo der Seite. Dieselbe Prüfung zeigt die
+Seite **Verbindung** im Dashboard. Wenn trotzdem keine Leads ankommen, hilft
 [troubleshooting.md](troubleshooting.md).
 
 ## Häufige Stolpersteine
 
-| Symptom                                        | Ursache / Lösung                                                                                |
-| ---------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| „Callback-URL konnte nicht bestätigt werden“   | Tunnel läuft nicht, falsche URL oder `META_VERIFY_TOKEN` stimmt nicht überein                   |
-| Testing Tool: Status bleibt _pending_/_failed_ | App nicht für die Seite abonniert (Schritt 11), Feld `leadgen` nicht abonniert (Schritt 9)      |
-| Testing Tool nicht nutzbar                     | App noch im Entwicklungsmodus (Schritt 10)                                                      |
-| Webhook kommt an, Abruf scheitert mit Code 190 | Token abgelaufen oder widerrufen → Schritt 7 wiederholen, dann `POST /api/leads/refetch-failed` |
-| Abruf scheitert mit Code 200/10                | Berechtigung fehlt (meist `leads_retrieval`) oder Seite nutzt den Leads Access Manager          |
-| Neuer Test-Lead lässt sich nicht erstellen     | Pro Formular nur ein Test-Lead → alten im Testing Tool löschen                                  |
+| Symptom                                        | Ursache / Lösung                                                                             |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| „Callback-URL konnte nicht bestätigt werden“   | Tunnel läuft nicht, falsche URL oder `META_VERIFY_TOKEN` stimmt nicht überein                |
+| Testing Tool: Status bleibt _pending_/_failed_ | App nicht für die Seite abonniert (Schritt 11), Feld `leadgen` nicht abonniert (Schritt 9)   |
+| Testing Tool nicht nutzbar                     | App noch im Entwicklungsmodus (Schritt 10)                                                   |
+| Webhook kommt an, Abruf scheitert mit Code 190 | Token abgelaufen oder widerrufen → Schritt 7 wiederholen, dann im Dashboard „Erneut abrufen“ |
+| Abruf scheitert mit Code 200/10                | Berechtigung fehlt (meist `leads_retrieval`) oder Seite nutzt den Leads Access Manager       |
+| Neuer Test-Lead lässt sich nicht erstellen     | Pro Formular nur ein Test-Lead → alten im Testing Tool löschen                               |
 
 ## Quellen
 
