@@ -1,54 +1,62 @@
 # syntax=docker/dockerfile:1
 
 # ---------------------------------------------------------------------------
-# leadflow-meta – Multi-Stage-Build
-#   toolchain  → Node + Compiler für native Module (better-sqlite3)
-#   deps       → alle Abhängigkeiten (für Build und Tests)
-#   build      → TypeScript-Server + React-Frontend kompilieren
-#   prod-deps  → nur Laufzeit-Abhängigkeiten
-#   runtime    → schlankes Image, läuft als Nicht-Root-User
+# leadflow-meta
+#   deps     → Laufzeit-Abhängigkeiten in /app/.venv
+#   assets   → Tailwind-CSS bauen und statische Dateien sammeln
+#   runtime  → schlankes Image, läuft als Nicht-Root-User
 # ---------------------------------------------------------------------------
 
-ARG NODE_VERSION=24
+ARG PYTHON_VERSION=3.12
 
-FROM node:${NODE_VERSION}-bookworm-slim AS toolchain
-# Nicht für jede Node-Version/Architektur gibt es vorkompilierte better-sqlite3-Binaries;
-# dann wird das Modul gebaut. Die Werkzeuge landen nicht im Laufzeit-Image.
-RUN apt-get update \
- && apt-get install -y --no-install-recommends python3 make g++ \
- && rm -rf /var/lib/apt/lists/*
+FROM python:${PYTHON_VERSION}-slim AS base
+COPY --from=ghcr.io/astral-sh/uv:0.9 /uv /usr/local/bin/uv
+ENV UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    UV_PYTHON_DOWNLOADS=never \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
 WORKDIR /app
 
-FROM toolchain AS deps
-COPY package.json package-lock.json ./
-RUN npm ci
+FROM base AS deps
+COPY pyproject.toml uv.lock ./
+RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-install-project
 
-FROM deps AS build
+FROM base AS assets
+COPY pyproject.toml uv.lock ./
+RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-install-project
 COPY . .
-RUN npm run build
+ENV LEADFLOW_ENV_FILE="" DJANGO_SECRET_KEY=build-only
+RUN .venv/bin/python manage.py tailwind \
+ && .venv/bin/python manage.py collectstatic --noinput
 
-FROM toolchain AS prod-deps
-COPY package.json package-lock.json ./
-RUN npm ci --omit=dev && npm cache clean --force
-
-FROM node:${NODE_VERSION}-bookworm-slim AS runtime
-ENV NODE_ENV=production \
-    HOST=0.0.0.0 \
-    PORT=3000 \
-    DATABASE_PATH=/app/data/leadflow.sqlite \
+FROM python:${PYTHON_VERSION}-slim AS runtime
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PATH=/app/.venv/bin:$PATH \
+    LEADFLOW_ENV_FILE="" \
+    DATABASE_PATH=/app/data/leadflow.sqlite3 \
     CAMPAIGNS_CONFIG_PATH=/app/config/campaigns.json
 WORKDIR /app
 
-COPY --from=prod-deps --chown=node:node /app/node_modules ./node_modules
-COPY --from=build --chown=node:node /app/dist ./dist
-COPY --chown=node:node package.json ./
+# UID 1000, damit vorhandene Volumes beschreibbar bleiben
+RUN useradd --system --uid 1000 --home /app leadflow \
+ && mkdir -p /app/data /app/config \
+ && chown leadflow:leadflow /app/data
 
-# Datenverzeichnis für SQLite (wird als Volume eingehängt)
-RUN mkdir -p /app/data /app/config && chown -R node:node /app/data /app/config
-USER node
+COPY --from=deps /app/.venv ./.venv
+COPY --chown=leadflow:leadflow leadflow ./leadflow
+COPY --chown=leadflow:leadflow leads ./leads
+COPY --chown=leadflow:leadflow meta ./meta
+COPY --chown=leadflow:leadflow dashboard ./dashboard
+COPY --chown=leadflow:leadflow public ./public
+COPY --chown=leadflow:leadflow config/campaigns.example.json ./config/
+COPY --chown=leadflow:leadflow manage.py gunicorn.conf.py ./
+COPY --from=assets --chown=leadflow:leadflow /app/staticfiles ./staticfiles
+USER leadflow
 
 EXPOSE 3000
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD node -e "fetch('http://127.0.0.1:'+process.env.PORT+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:3000/api/health', timeout=4)"
 
-CMD ["node", "dist/server/index.js"]
+CMD ["sh", "-c", "python manage.py migrate --noinput && exec gunicorn leadflow.wsgi"]

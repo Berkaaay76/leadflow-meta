@@ -10,6 +10,12 @@ services:
     env_file:
       - path: .env
         required: false
+    environment:
+      # Pfade im Container fest, unabhängig von den lokalen Werten in der .env
+      DATABASE_PATH: /app/data/leadflow.sqlite3
+      CAMPAIGNS_CONFIG_PATH: /app/config/campaigns.json
+      # Über den Tunnel öffentlich erreichbar – nie im Debug-Modus
+      DJANGO_DEBUG: 'false'
     ports:
       - '3000:3000'
     volumes:

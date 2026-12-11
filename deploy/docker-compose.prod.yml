@@ -11,7 +11,9 @@ services:
     image: leadflow-meta:latest
     env_file: ../.env
     environment:
-      NODE_ENV: production
+      DATABASE_PATH: /app/data/leadflow.sqlite3
+      CAMPAIGNS_CONFIG_PATH: /app/config/campaigns.json
+      DJANGO_DEBUG: 'false'
     volumes:
       - leadflow-data:/app/data
       - ../config:/app/config:ro
