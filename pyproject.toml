@@ -1,0 +1,41 @@
+[project]
+name = "leadflow-meta"
+version = "0.2.0"
+description = "Empfängt Meta Lead Ads per Webhook, ordnet sie Kampagnen zu und zeigt sie in einem Dashboard an."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "django>=6.1,<6.2",
+    "django-htmx>=1.29.0",
+    "gunicorn>=27.0.1",
+    "httpx>=0.29.0",
+    "python-dotenv>=1.2.4",
+    "whitenoise>=6.12.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytailwindcss>=0.4.2",
+    "pytest>=9.2.0",
+    "pytest-django>=4.14.0",
+    "ruff>=0.17.7",
+]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "tests.settings"
+python_files = ["test_*.py"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["*/migrations/*"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "DJ", "SIM"]
+# Lange Texte (Fehlermeldungen) bleiben am Stück; den Rest bricht ruff format um.
+# DJ001: NULL heißt bei Meta-Feldern bewusst „nicht übermittelt“, nicht leerer Text.
+ignore = ["E501", "DJ001"]
+
+[tool.ruff.format]
+quote-style = "double"

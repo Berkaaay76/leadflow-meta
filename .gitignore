@@ -1,7 +1,13 @@
-# Abhängigkeiten & Build
-node_modules/
-dist/
-coverage/
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Build
+staticfiles/
+dashboard/static/dashboard/app.css
 
 # Lokale Konfiguration mit Zugangsdaten – niemals committen
 .env
@@ -12,9 +18,13 @@ config/campaigns.json
 # Lokale Datenbank
 data/
 *.sqlite
+*.sqlite3
 *.sqlite-journal
 *.sqlite-wal
 *.sqlite-shm
+*.sqlite3-journal
+*.sqlite3-wal
+*.sqlite3-shm
 
 # System / Editor
 .DS_Store
