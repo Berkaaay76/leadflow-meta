@@ -1,0 +1,79 @@
+{% load leadflow %}
+{# Tabelle, sobald die Karte breit genug ist, sonst Liste. `compact` lässt Kontakt und Formular weg. #}
+<div class="@container">
+<div class="hidden {% if compact %}@xl:block{% else %}@3xl:block{% endif %}">
+  <table class="w-full table-fixed text-left text-[13px]">
+    <thead>
+      <tr class="border-b border-line text-xs text-muted">
+        <th scope="col" class="py-2.5 pr-3 pl-5 font-medium {% if compact %}w-[34%]{% else %}w-[21%]{% endif %}">Name</th>
+        {% if not compact %}
+        <th scope="col" class="w-[23%] px-3 py-2.5 font-medium">Kontakt</th>
+        <th scope="col" class="hidden w-[17%] px-3 py-2.5 font-medium @5xl:table-cell">Formular</th>
+        {% endif %}
+        <th scope="col" class="px-3 py-2.5 font-medium {% if compact %}w-[30%]{% else %}w-[19%]{% endif %}">Kampagne</th>
+        <th scope="col" class="px-3 py-2.5 font-medium {% if compact %}w-[18%]{% else %}w-[11%]{% endif %}">Eingang</th>
+        <th scope="col" class="py-2.5 pr-5 pl-3 font-medium {% if compact %}w-[18%]{% else %}w-[13%]{% endif %}">Status</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-line">
+      {% for lead in leads %}
+      <tr data-lead-id="{{ lead.pk }}" class="group cursor-pointer transition-colors hover:bg-surface-2/70"
+          hx-get="{% url 'lead' lead.pk %}" hx-trigger="click[!target.closest('a')]" hx-target="#lead-sheet-body" hx-push-url="false">
+        <td class="py-3 pr-3 pl-5">
+          <div class="flex min-w-0 items-center gap-3">
+            {% include "dashboard/partials/avatar.html" with name=lead.full_name size="sm" %}
+            <a href="{% url 'lead' lead.pk %}" hx-get="{% url 'lead' lead.pk %}" hx-target="#lead-sheet-body" hx-push-url="false"
+               class="truncate font-medium text-fg group-hover:underline group-hover:decoration-line-strong group-hover:underline-offset-4">{% include "dashboard/partials/lead_name.html" %}</a>
+          </div>
+        </td>
+        {% if not compact %}
+        <td class="px-3 py-3">
+          <div class="truncate text-fg-2">{{ lead.email|default:"–" }}</div>
+          {% if lead.phone %}<div class="truncate text-xs text-muted tabular-nums">{{ lead.phone }}</div>{% endif %}
+        </td>
+        <td class="hidden px-3 py-3 @5xl:table-cell">
+          <div class="line-clamp-2 text-fg-2" title="{{ lead.form_name|default:lead.form_id }}">{% if lead.form_name %}{{ lead.form_name }}{% else %}<span class="text-muted tabular-nums">ID {{ lead.form_id }}</span>{% endif %}</div>
+        </td>
+        {% endif %}
+        <td class="px-3 py-3">
+          <div class="flex flex-col items-start gap-1">
+            {% include "dashboard/partials/campaign_badge.html" %}
+            {% if lead.unassigned_reason and not compact %}<span class="text-xs text-muted">{{ lead.get_unassigned_reason_display }}</span>{% endif %}
+          </div>
+        </td>
+        <td class="px-3 py-3">
+          <time datetime="{{ lead.received_at|iso }}" title="{{ lead.received_at|datetime_de }}" class="whitespace-nowrap text-muted">{{ lead.received_at|relative }}</time>
+        </td>
+        <td class="py-3 pr-5 pl-3">{% include "dashboard/partials/fetch_status.html" %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<ul class="divide-y divide-line {% if compact %}@xl:hidden{% else %}@3xl:hidden{% endif %}">
+  {% for lead in leads %}
+  <li data-lead-id="{{ lead.pk }}">
+    <a href="{% url 'lead' lead.pk %}" hx-get="{% url 'lead' lead.pk %}" hx-target="#lead-sheet-body" hx-push-url="false"
+       class="flex w-full items-start gap-3 px-4 py-3.5 text-left transition-colors active:bg-surface-2">
+      {% include "dashboard/partials/avatar.html" with name=lead.full_name %}
+      <div class="min-w-0 flex-1">
+        <div class="flex items-baseline justify-between gap-2">
+          <p class="truncate text-sm font-medium text-fg">{% include "dashboard/partials/lead_name.html" %}</p>
+          <time datetime="{{ lead.received_at|iso }}" class="shrink-0 text-xs text-muted">{{ lead.received_at|relative }}</time>
+        </div>
+        <div class="mt-0.5 space-y-0.5 text-[13px] text-muted">
+          {% if lead.email %}<p class="flex items-center gap-1.5 truncate">{% icon "mail" "size-3.5 shrink-0 text-faint" %}<span class="truncate">{{ lead.email }}</span></p>{% endif %}
+          {% if lead.phone %}<p class="flex items-center gap-1.5 tabular-nums">{% icon "phone" "size-3.5 shrink-0 text-faint" %}{{ lead.phone }}</p>{% endif %}
+        </div>
+        <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+          {% include "dashboard/partials/campaign_badge.html" %}
+          {% if lead.fetch_status != "fetched" %}{% include "dashboard/partials/fetch_status.html" %}{% endif %}
+        </div>
+      </div>
+      {% icon "chevron-right" "mt-2.5 size-4 shrink-0 text-faint" %}
+    </a>
+  </li>
+  {% endfor %}
+</ul>
+</div>

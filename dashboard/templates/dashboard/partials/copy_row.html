@@ -1,0 +1,10 @@
+{% load leadflow %}<div class="flex items-center gap-3 px-3.5 py-2.5">
+  <dt class="w-16 shrink-0 text-xs text-muted">{{ label }}</dt>
+  <dd class="min-w-0 flex-1 truncate text-[13px] {% if value %}text-fg{% else %}text-faint{% endif %}">{{ value|default:"nicht angegeben" }}</dd>
+  {% if value %}
+  <button type="button" data-copy="{{ value }}" aria-label="{{ label }} kopieren" title="{{ label }} kopieren" class="inline-flex size-7 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-fg">
+    <span data-copy-idle class="inline-flex">{% icon "copy" %}</span>
+    <span data-copy-done class="inline-flex" hidden>{% icon "check" "size-4 text-emerald-600" %}</span>
+  </button>
+  {% endif %}
+</div>

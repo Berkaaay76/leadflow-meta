@@ -1,0 +1,74 @@
+{% load static leadflow django_htmx %}<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#f7f7f8" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#09090b" media="(prefers-color-scheme: dark)">
+    <meta name="robots" content="noindex">
+    <meta name="htmx-config" content='{"defaultSettleDelay": 0, "scrollIntoViewOnBoost": false}'>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <title>{% block title %}Übersicht{% endblock %} · leadflow</title>
+    <script>
+      // Farbschema vor dem ersten Zeichnen setzen – verhindert ein kurzes Aufblitzen.
+      (function () {
+        var stored = localStorage.getItem('leadflow-theme');
+        var dark = stored === 'dark' || (stored !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+        if (dark) document.documentElement.classList.add('dark');
+      })();
+    </script>
+    <link rel="stylesheet" href="{% static 'dashboard/app.css' %}">
+    {% htmx_script %}
+    <script src="{% static 'dashboard/app.js' %}" defer></script>
+  </head>
+  <body hx-boost="true" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
+    <div class="min-h-dvh lg:pl-64">
+      <aside class="fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-line bg-surface lg:block">
+        {% include "dashboard/partials/sidebar.html" %}
+      </aside>
+
+      <header class="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-line bg-surface/85 px-4 backdrop-blur-md lg:hidden">
+        <button type="button" data-open-dialog="nav-sheet" aria-label="Menü öffnen" class="-ml-1.5 inline-flex size-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-fg">
+          {% icon "menu" %}
+        </button>
+        {% include "dashboard/partials/logo.html" %}
+        <span class="text-faint">/</span>
+        <span class="truncate text-sm font-medium text-fg">{% block heading %}Übersicht{% endblock %}</span>
+        <span class="ml-auto inline-flex items-center gap-2 rounded-full border border-line px-2.5 py-1 text-xs font-medium text-muted" data-live-indicator title="Neue Leads erscheinen automatisch">
+          {% include "dashboard/partials/live_dot.html" %}
+          <span data-live-label>Live</span>
+        </span>
+      </header>
+
+      <main class="mx-auto w-full max-w-[1180px] px-4 pt-6 pb-16 sm:px-6 lg:px-10 lg:pt-10">
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+
+    {# Navigation auf dem Handy #}
+    <dialog id="nav-sheet" class="fixed m-0 h-dvh max-h-dvh w-72 max-w-full overflow-hidden border-r border-line bg-surface p-0 text-fg shadow-pop outline-none open:animate-slide-in-left" aria-label="Navigation">
+      {% include "dashboard/partials/sidebar.html" %}
+    </dialog>
+
+    {# Detailansicht eines Leads: rechts auf dem Desktop, Bottom Sheet auf dem Handy #}
+    <dialog id="lead-sheet" aria-labelledby="lead-detail-title" class="fixed m-0 mt-auto max-h-[92dvh] w-full max-w-full overflow-hidden rounded-t-2xl border-t border-line bg-surface p-0 text-fg shadow-pop outline-none open:animate-slide-in-up sm:mt-0 sm:ml-auto sm:h-dvh sm:max-h-dvh sm:w-[30rem] sm:rounded-none sm:border-t-0 sm:border-l sm:open:animate-slide-in-right">
+      <div id="lead-sheet-body" class="h-full max-h-[inherit]"></div>
+    </dialog>
+
+    <div id="toasts" aria-live="polite" class="pointer-events-none fixed inset-x-4 bottom-4 z-50 flex flex-col items-end gap-2 sm:right-6 sm:bottom-6 sm:left-auto"></div>
+    <template id="toast-template">
+      <div role="status" class="pointer-events-auto flex w-full max-w-sm animate-toast-in items-start gap-3 rounded-xl border border-line bg-surface p-3.5 shadow-pop">
+        <span class="mt-0.5" data-toast-icon="success">{% icon "circle-check" "size-4 text-emerald-600 dark:text-emerald-400" %}</span>
+        <span class="mt-0.5" data-toast-icon="info">{% icon "info" "size-4 text-muted" %}</span>
+        <span class="mt-0.5" data-toast-icon="error">{% icon "circle-alert" "size-4 text-rose-600 dark:text-rose-400" %}</span>
+        <div class="min-w-0 flex-1 text-[13px]">
+          <p class="font-medium text-fg" data-toast-title></p>
+          <p class="mt-0.5 text-muted" data-toast-text></p>
+        </div>
+        <button type="button" data-toast-close aria-label="Hinweis schließen" class="-m-1 inline-flex size-7 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-fg">{% icon "x" %}</button>
+      </div>
+    </template>
+
+    {% include "dashboard/partials/live.html" with marker=live_marker %}
+  </body>
+</html>

@@ -1,0 +1,9 @@
+{% extends "dashboard/base.html" %}
+{% block title %}{{ lead.full_name|default:"Lead" }}{% endblock %}
+{% block heading %}Lead{% endblock %}
+{% block content %}
+<a href="{% url 'leads' %}" class="mb-5 inline-flex items-center gap-1.5 text-[13px] font-medium text-muted hover:text-fg">{% load leadflow %}{% icon "chevron-left" %} Alle Leads</a>
+<div class="mx-auto max-w-2xl overflow-hidden rounded-xl border border-line bg-surface shadow-card">
+  {% include "dashboard/partials/lead_detail.html" with standalone=True %}
+</div>
+{% endblock %}

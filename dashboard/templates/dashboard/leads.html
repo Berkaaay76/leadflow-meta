@@ -1,0 +1,85 @@
+{% extends "dashboard/base.html" %}
+{% load leadflow %}
+{% block title %}Leads{% endblock %}
+{% block heading %}Leads{% endblock %}
+{% block content %}
+<div class="space-y-6">
+  {% include "dashboard/partials/page_header.html" with title="Leads" description=totals.all|plural:"Lead,Leads"|add:" insgesamt, neueste zuerst" %}
+
+  <div hx-get="{% url 'alerts' %}" hx-trigger="load, leads-changed from:body" hx-swap="innerHTML" class="-mt-6"></div>
+
+  {# Filter ändern lädt nur die Ergebnisse neu; die URL wird mitgeführt, damit Links und Zurück funktionieren. #}
+  <form action="{% url 'leads' %}" method="get" role="search"
+        hx-get="{% url 'leads' %}" hx-trigger="input delay:250ms, submit" hx-target="#lead-results" hx-select="#lead-results" hx-select-oob="#lead-reset" hx-swap="outerHTML" hx-push-url="true" hx-disinherit="*"
+        class="overflow-hidden rounded-xl border border-line bg-surface shadow-card">
+    <div id="lead-tabs" class="overflow-x-auto border-b border-line">
+      <div role="radiogroup" aria-label="Nach Kampagne filtern" class="flex min-w-max gap-1 px-3">
+        {% for tab in tabs %}
+        <label class="group relative flex h-11 cursor-pointer items-center gap-2 px-2.5 text-[13px] font-medium text-muted transition-colors hover:text-fg has-checked:text-fg has-focus-visible:rounded-md has-focus-visible:outline-2 has-focus-visible:outline-accent">
+          <input type="radio" name="kampagne" value="{{ tab.key }}" class="sr-only" {% if filter.campaign == tab.key %}checked{% endif %}>
+          {% if tab.dot %}<span aria-hidden="true" class="inline-block size-2 shrink-0 rounded-[3px] {{ tab.dot }}"></span>{% endif %}
+          {{ tab.label }}
+          <span class="rounded-md bg-surface-2 px-1.5 py-px text-[11px] text-muted tabular-nums group-has-checked:bg-surface-3 group-has-checked:text-fg">{{ tab.count|number }}</span>
+          <span aria-hidden="true" class="absolute inset-x-2 -bottom-px hidden h-0.5 rounded-full bg-fg group-has-checked:block"></span>
+        </label>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="flex flex-col gap-2 border-b border-line p-3 sm:flex-row sm:items-center">
+      <label class="relative block flex-1 sm:max-w-sm">
+        <span class="sr-only">Leads durchsuchen</span>
+        {% icon "search" "pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-faint" %}
+        <input type="search" name="q" value="{{ filter.q }}" data-search autocomplete="off" placeholder="Name, E-Mail oder Telefon"
+               class="peer h-9 w-full rounded-lg border border-line bg-surface pr-16 pl-9 text-sm text-fg shadow-xs placeholder:text-faint focus:border-accent focus:outline-none [&::-webkit-search-cancel-button]:hidden">
+        <span class="pointer-events-none absolute top-1/2 right-2 hidden -translate-y-1/2 gap-0.5 peer-placeholder-shown:sm:flex" aria-hidden="true">
+          <kbd class="inline-flex h-5 min-w-5 items-center justify-center rounded border border-line bg-surface-2 px-1 font-sans text-[11px] font-medium text-muted">⌘</kbd>
+          <kbd class="inline-flex h-5 min-w-5 items-center justify-center rounded border border-line bg-surface-2 px-1 font-sans text-[11px] font-medium text-muted">K</kbd>
+        </span>
+      </label>
+      <span class="relative inline-flex sm:w-48">
+        <select name="status" aria-label="Nach Status filtern"
+                class="h-9 w-full appearance-none rounded-lg border border-line bg-surface pr-9 pl-3 text-sm text-fg shadow-xs transition-colors hover:bg-surface-2 focus:outline-none focus-visible:border-accent">
+          {% for value, label in status_options %}<option value="{{ value }}" {% if filter.status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+        {% icon "chevron-down" "pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-faint" %}
+      </span>
+      <noscript><button type="submit" class="h-9 rounded-lg border border-line px-3 text-sm">Filtern</button></noscript>
+      <span id="lead-reset" class="contents">
+        {% if is_filtered %}
+        <a href="{% url 'leads' %}" class="inline-flex h-8 items-center justify-center rounded-lg px-2.5 text-[13px] font-medium text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg sm:ml-auto">Filter zurücksetzen</a>
+        {% endif %}
+      </span>
+    </div>
+
+    <div id="lead-results"
+         hx-get="{{ request.get_full_path }}" hx-trigger="leads-changed from:body" hx-target="this" hx-select="#lead-results" hx-select-oob="#lead-tabs, #lead-reset" hx-swap="outerHTML" hx-disinherit="*">
+      {% if page.object_list %}
+        {% include "dashboard/partials/lead_table.html" with leads=page.object_list %}
+        <div class="flex items-center justify-between gap-3 border-t border-line px-5 py-3 text-xs text-muted">
+          <span class="tabular-nums">{{ page.start_index|number }}–{{ page.end_index|number }} von {{ page.paginator.count|number }}</span>
+          <div class="flex gap-1">
+            {% if page.has_previous %}
+            <a href="?{% query request seite=page.previous_page_number %}" hx-get="?{% query request seite=page.previous_page_number %}" hx-target="#lead-results" hx-select="#lead-results" hx-swap="outerHTML" hx-push-url="true"
+               aria-label="Vorherige Seite" class="inline-flex size-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-fg">{% icon "chevron-left" %}</a>
+            {% else %}<span class="inline-flex size-8 items-center justify-center text-muted opacity-40" aria-hidden="true">{% icon "chevron-left" %}</span>{% endif %}
+            {% if page.has_next %}
+            <a href="?{% query request seite=page.next_page_number %}" hx-get="?{% query request seite=page.next_page_number %}" hx-target="#lead-results" hx-select="#lead-results" hx-swap="outerHTML" hx-push-url="true"
+               aria-label="Nächste Seite" class="inline-flex size-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-fg">{% icon "chevron-right" %}</a>
+            {% else %}<span class="inline-flex size-8 items-center justify-center text-muted opacity-40" aria-hidden="true">{% icon "chevron-right" %}</span>{% endif %}
+          </div>
+        </div>
+      {% else %}
+        <div class="px-6 py-16 text-center">
+          <div class="mx-auto flex size-10 items-center justify-center rounded-lg border border-line bg-surface-2">{% icon "search-x" "size-5 text-faint" %}</div>
+          <p class="mt-4 font-medium text-fg">{% if is_filtered %}Keine Leads für diese Auswahl{% else %}Noch keine Leads{% endif %}</p>
+          <p class="mt-1 text-sm text-muted">{% if is_filtered %}Passe Suche oder Filter an, oder zeige wieder alle Leads.{% else %}Neue Leads erscheinen hier automatisch, sobald Meta sie zustellt.{% endif %}</p>
+          {% if is_filtered %}
+          <a href="{% url 'leads' %}" class="mt-5 inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 text-[13px] font-medium text-fg shadow-xs hover:bg-surface-2">Alle Leads anzeigen</a>
+          {% endif %}
+        </div>
+      {% endif %}
+    </div>
+  </form>
+</div>
+{% endblock %}

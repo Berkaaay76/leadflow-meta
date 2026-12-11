@@ -1,0 +1,9 @@
+{% load leadflow %}{% if lead.campaign_key %}{% with entry=series|get_item:lead.campaign_key %}
+<span class="inline-flex max-w-full items-center gap-1.5 rounded-md border border-line bg-surface px-2 py-0.5 text-xs font-medium whitespace-nowrap text-fg-2">
+  <span aria-hidden="true" class="inline-block size-2 shrink-0 rounded-full {{ entry.dot|default:'bg-faint' }}"></span>
+  <span class="truncate">{{ lead.campaign_name }}</span>
+</span>{% endwith %}{% else %}
+<span class="inline-flex max-w-full items-center gap-1.5 rounded-md border border-amber-500/25 bg-amber-500/10 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-amber-800 dark:text-amber-300" title="{{ lead.get_unassigned_reason_display }}">
+  {% icon "triangle-alert" "size-3 shrink-0" %}
+  <span class="truncate">Nicht zugeordnet</span>
+</span>{% endif %}

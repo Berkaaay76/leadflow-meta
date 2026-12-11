@@ -1,0 +1,128 @@
+{% load leadflow %}
+<div id="lead-detail" class="flex h-full max-h-[inherit] flex-col"
+     hx-get="{% url 'lead' lead.pk %}" hx-trigger="leads-changed from:body" hx-target="this" hx-select="#lead-detail" hx-swap="outerHTML" hx-disinherit="*">
+  <div class="flex justify-center pt-2.5 sm:hidden" aria-hidden="true"><span class="h-1 w-9 rounded-full bg-line-strong"></span></div>
+
+  <header class="border-b border-line px-5 pt-4 pb-5 sm:px-6 sm:pt-6">
+    <div class="flex items-start gap-4">
+      {% include "dashboard/partials/avatar.html" with name=lead.full_name size="lg" %}
+      <div class="min-w-0 flex-1 pt-0.5">
+        <h2 id="lead-detail-title" class="truncate text-lg font-semibold tracking-tight text-fg">{% if lead.full_name %}{{ lead.full_name }}{% else %}<span class="text-muted">Name unbekannt</span>{% endif %}</h2>
+        <p class="mt-0.5 text-[13px] text-muted">Eingegangen {{ lead.received_at|relative }}</p>
+      </div>
+      {% if not standalone %}
+      <button type="button" data-close-dialog aria-label="Schließen" class="-mt-1 -mr-2 inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-fg">{% icon "x" %}</button>
+      {% endif %}
+    </div>
+    <div class="mt-4 flex flex-wrap items-center gap-2">
+      {% include "dashboard/partials/campaign_badge.html" %}
+      <span class="text-line-strong" aria-hidden="true">·</span>
+      {% include "dashboard/partials/fetch_status.html" %}
+    </div>
+    {% if lead.email or lead.phone %}
+    <div class="mt-4 flex flex-wrap gap-2">
+      {% if lead.email %}
+      <a href="mailto:{{ lead.email }}" hx-boost="false" class="inline-flex h-8 items-center gap-1.5 rounded-lg bg-fg px-3 text-[13px] font-medium text-bg shadow-xs hover:bg-fg/85">{% icon "mail" %} E-Mail schreiben</a>
+      {% endif %}
+      {% if lead.phone %}
+      <a href="tel:{{ lead.phone }}" hx-boost="false" class="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-[13px] font-medium text-fg shadow-xs hover:bg-surface-2">{% icon "phone" %} Anrufen</a>
+      {% endif %}
+    </div>
+    {% endif %}
+  </header>
+
+  <div class="flex-1 space-y-7 overflow-y-auto px-5 py-6 sm:px-6">
+    {% if lead.fetch_status == "failed" %}
+    <div class="rounded-xl border border-rose-500/25 bg-rose-500/[0.06] p-4">
+      <div class="flex gap-3">
+        {% icon "circle-alert" "mt-0.5 size-4 shrink-0 text-rose-600 dark:text-rose-400" %}
+        <div class="min-w-0 text-[13px]">
+          <p class="font-medium text-fg">Formularangaben konnten nicht abgerufen werden</p>
+          <p class="mt-1 break-words text-fg-2">{{ lead.fetch_error_message|default:"Unbekannter Fehler beim Abruf." }}</p>
+          <p class="mt-1 text-xs text-muted">{% if lead.fetch_error_code %}Code {{ lead.fetch_error_code }} · {% endif %}{% if lead.fetch_attempts == 1 %}1 Versuch{% else %}{{ lead.fetch_attempts }} Versuche{% endif %}</p>
+          <button type="button" hx-post="{% url 'lead-refetch' lead.pk %}" hx-target="#lead-detail" hx-select="#lead-detail" hx-swap="outerHTML" hx-disabled-elt="this"
+                  class="mt-3 inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 text-[13px] font-medium text-fg shadow-xs transition-colors hover:bg-surface-2 disabled:opacity-50">
+            <span class="htmx-hide-on-request inline-flex">{% icon "refresh-cw" %}</span>
+            <span class="htmx-indicator">{% icon "loader-circle" "size-4 animate-spin" %}</span>
+            Erneut abrufen
+          </button>
+        </div>
+      </div>
+    </div>
+    {% endif %}
+
+    <section>
+      <h3 class="mb-2.5 text-xs font-medium tracking-wide text-muted uppercase">Kontakt</h3>
+      <dl class="divide-y divide-line rounded-xl border border-line">
+        {% include "dashboard/partials/copy_row.html" with label="E-Mail" value=lead.email %}
+        {% include "dashboard/partials/copy_row.html" with label="Telefon" value=lead.phone %}
+      </dl>
+    </section>
+
+    {% if lead.answers %}
+    <section>
+      <h3 class="mb-2.5 text-xs font-medium tracking-wide text-muted uppercase">Antworten aus dem Formular</h3>
+      <dl class="space-y-4">
+        {% for field in lead.answers %}
+        <div>
+          <dt class="text-xs text-muted">{{ field.name|field_label }}</dt>
+          <dd class="mt-1 text-[13px] break-words text-fg">{{ field.values|answer }}</dd>
+        </div>
+        {% endfor %}
+      </dl>
+    </section>
+    {% endif %}
+
+    <section>
+      <h3 class="mb-2.5 text-xs font-medium tracking-wide text-muted uppercase">Zuordnung</h3>
+      <div class="rounded-xl border border-line p-4">
+        <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-[13px]">
+          <dt class="text-muted">Kampagne</dt>
+          <dd class="min-w-0 text-fg">{{ lead.campaign_name|default:"Nicht zugeordnet" }}</dd>
+          <dt class="text-muted">Formular</dt>
+          <dd class="min-w-0 break-words text-fg">{{ lead.form_name|default:"–" }}</dd>
+        </dl>
+        {% if lead.unassigned_reason %}
+        <div class="mt-3 rounded-lg bg-amber-500/[0.08] px-3 py-2.5 text-[13px]">
+          <p class="font-medium text-amber-800 dark:text-amber-300">{{ lead.get_unassigned_reason_display }}</p>
+          <p class="mt-0.5 text-fg-2">
+            {% if lead.unassigned_reason == "foreign_page" %}Der Lead stammt von einer Facebook-Seite, die nicht in der Kampagnen-Konfiguration hinterlegt ist. Er wird deshalb bewusst keiner Kampagne zugeordnet.
+            {% elif lead.unassigned_reason == "unknown_form" %}Das Formular ist keiner Kampagne zugeordnet – etwa ein neues oder dupliziertes Formular. Formular-ID {{ lead.form_id }} in config/campaigns.json ergänzen, damit künftige Leads zugeordnet werden.
+            {% else %}Es ist keine Kampagnen-Konfiguration (config/campaigns.json) vorhanden. Bis sie angelegt ist, werden alle Leads als „nicht zugeordnet“ markiert.{% endif %}
+          </p>
+        </div>
+        {% endif %}
+      </div>
+    </section>
+
+    <section>
+      <h3 class="mb-2.5 text-xs font-medium tracking-wide text-muted uppercase">Verlauf</h3>
+      <ol>
+        {% include "dashboard/partials/timeline_item.html" with icon_name="file-text" title="Formular bei Meta ausgefüllt" time=lead.meta_created_at %}
+        {% include "dashboard/partials/timeline_item.html" with icon_name="webhook" title="Webhook von Meta empfangen" time=lead.received_at %}
+        {% if lead.campaign_name %}
+        {% include "dashboard/partials/timeline_item.html" with icon_name="megaphone" title=lead.campaign_name|add:" zugeordnet" time=lead.received_at %}
+        {% else %}
+        {% include "dashboard/partials/timeline_item.html" with icon_name="megaphone" title="Als „nicht zugeordnet“ markiert" time=lead.received_at %}
+        {% endif %}
+        {% if lead.fetch_status == "fetched" %}
+        {% include "dashboard/partials/timeline_item.html" with icon_name="cloud-download" title="Angaben vollständig abgerufen" time=lead.updated_at last=True %}
+        {% elif lead.fetch_status == "failed" %}
+        {% include "dashboard/partials/timeline_item.html" with icon_name="circle-alert" title="Abruf fehlgeschlagen" time=lead.updated_at last=True error=True %}
+        {% else %}
+        {% include "dashboard/partials/timeline_item.html" with icon_name="cloud-download" title="Angaben werden abgerufen …" time=None last=True %}
+        {% endif %}
+      </ol>
+    </section>
+
+    <section>
+      <h3 class="mb-2.5 text-xs font-medium tracking-wide text-muted uppercase">Technische Details</h3>
+      <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-xs">
+        <dt class="text-muted">Lead-ID</dt><dd class="truncate font-mono text-fg-2">{{ lead.leadgen_id }}</dd>
+        <dt class="text-muted">Formular-ID</dt><dd class="truncate font-mono text-fg-2">{{ lead.form_id }}</dd>
+        <dt class="text-muted">Seiten-ID</dt><dd class="truncate font-mono text-fg-2">{{ lead.page_id }}</dd>
+        {% if lead.ad_id %}<dt class="text-muted">Anzeigen-ID</dt><dd class="truncate font-mono text-fg-2">{{ lead.ad_id }}</dd>{% endif %}
+      </dl>
+    </section>
+  </div>
+</div>

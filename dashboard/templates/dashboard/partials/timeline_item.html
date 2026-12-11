@@ -1,0 +1,8 @@
+{% load leadflow %}<li class="relative flex gap-3 {% if not last %}pb-4{% endif %}">
+  {% if not last %}<span aria-hidden="true" class="absolute top-7 bottom-0 left-[13px] w-px bg-line"></span>{% endif %}
+  <span class="relative flex size-7 shrink-0 items-center justify-center rounded-full border border-line bg-surface {% if error %}text-rose-600 dark:text-rose-400{% else %}text-muted{% endif %}">{% icon icon_name "size-3.5" %}</span>
+  <div class="min-w-0 pt-1">
+    <p class="text-[13px] text-fg">{{ title }}{% if error %} ({{ lead.fetch_attempts }}×){% endif %}</p>
+    {% if time %}<time datetime="{{ time|iso }}" class="text-xs text-muted">{{ time|datetime_de }}</time>{% endif %}
+  </div>
+</li>

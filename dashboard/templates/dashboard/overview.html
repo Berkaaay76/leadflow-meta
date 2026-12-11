@@ -1,0 +1,146 @@
+{% extends "dashboard/base.html" %}
+{% load leadflow %}
+{% block title %}Übersicht{% endblock %}
+{% block heading %}Übersicht{% endblock %}
+{% block content %}
+<div class="space-y-6">
+  <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <div class="min-w-0">
+      <h1 class="text-xl font-semibold tracking-tight text-fg sm:text-2xl">Übersicht</h1>
+      <p class="mt-1 text-sm text-muted">
+        {% if page_name %}Leads der Seite <span class="text-fg-2">„{{ page_name }}“</span>, automatisch der richtigen Kampagne zugeordnet.
+        {% else %}Leads aus Facebook- und Instagram-Lead-Formularen, automatisch der richtigen Kampagne zugeordnet.{% endif %}
+      </p>
+    </div>
+    {% if totals.all %}
+    <div role="radiogroup" aria-label="Zeitraum" class="inline-flex self-start rounded-lg border border-line bg-surface p-0.5 shadow-xs sm:self-auto">
+      {% for range in ranges %}
+      <a href="?tage={{ range }}" role="radio" aria-checked="{% if range == days %}true{% else %}false{% endif %}"
+         hx-get="?tage={{ range }}" hx-target="#overview-data" hx-select="#overview-data" hx-swap="outerHTML show:none" hx-push-url="true"
+         class="range-option inline-flex h-7 items-center rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-colors {% if range == days %}bg-surface-3 text-fg{% else %}text-muted hover:text-fg{% endif %}">{{ range }} Tage</a>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+
+  <div hx-get="{% url 'alerts' %}" hx-trigger="load, leads-changed from:body" hx-swap="innerHTML" class="-mt-6"></div>
+
+  <div id="overview-data" class="space-y-6" hx-get="{{ request.get_full_path }}" hx-trigger="leads-changed from:body" hx-select="#overview-data" hx-target="this" hx-swap="outerHTML" hx-disinherit="*">
+    {% if not totals.all %}
+      {% include "dashboard/partials/onboarding.html" %}
+    {% else %}
+    {# Kennzahlen #}
+    <div class="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+      <section class="flex min-w-0 flex-col rounded-xl border border-line bg-surface p-4 shadow-card sm:p-5">
+        <p class="truncate text-[13px] font-medium text-muted">Neue Leads ({{ days }} T.)</p>
+        <div class="mt-2 flex items-end justify-between gap-3">
+          <p class="text-2xl font-semibold tracking-tight text-fg tabular-nums sm:text-[28px]">{{ activity.current|number }}</p>
+          {% if sparkline %}
+          <svg width="{{ sparkline.width }}" height="{{ sparkline.height }}" class="hidden shrink-0 sm:block" aria-hidden="true">
+            <path d="{{ sparkline.area }}" class="fill-accent/10"/>
+            <path d="{{ sparkline.line }}" fill="none" stroke-width="1.5" stroke-linejoin="round" class="stroke-accent"/>
+          </svg>
+          {% endif %}
+        </div>
+        <div class="mt-auto pt-3 text-xs">
+          {% if change %}
+          <span class="inline-flex items-center gap-1">
+            <span class="inline-flex items-center gap-0.5 font-medium {% if change.trend == 'up' %}text-emerald-700 dark:text-emerald-400{% elif change.trend == 'down' %}text-rose-700 dark:text-rose-400{% else %}text-muted{% endif %}">
+              {% if change.trend == 'up' %}{% icon "arrow-up-right" "size-3.5" %}{% elif change.trend == 'down' %}{% icon "arrow-down-right" "size-3.5" %}{% endif %}{{ change.label }}
+            </span>
+            <span class="text-faint">ggü. Vorzeitraum</span>
+          </span>
+          {% else %}<span class="text-faint">Noch kein Vergleich möglich</span>{% endif %}
+        </div>
+      </section>
+
+      <section class="flex min-w-0 flex-col rounded-xl border border-line bg-surface p-4 shadow-card sm:p-5">
+        <p class="truncate text-[13px] font-medium text-muted">Letzte 24 Std.</p>
+        <p class="mt-2 text-2xl font-semibold tracking-tight text-fg tabular-nums sm:text-[28px]">{{ totals.last24h|number }}</p>
+        <div class="mt-auto pt-3 text-xs"><span class="text-faint">{{ totals.all|plural:"Lead,Leads" }} insgesamt</span></div>
+      </section>
+
+      <section class="flex min-w-0 flex-col rounded-xl border border-line bg-surface p-4 shadow-card sm:p-5">
+        <p class="truncate text-[13px] font-medium text-muted">Zuordnungsquote</p>
+        <p class="mt-2 text-2xl font-semibold tracking-tight text-fg tabular-nums sm:text-[28px]">{{ totals.assigned|percent:totals.all }}</p>
+        <div class="mt-3 h-1 overflow-hidden rounded-full bg-surface-3" aria-hidden="true">
+          <div class="h-full rounded-full bg-fg/80" style="width: {{ totals.assigned|share:totals.all }}%"></div>
+        </div>
+        <div class="mt-auto pt-3 text-xs">
+          {% if totals.unassigned %}
+          <a href="{% url 'leads' %}?kampagne=unassigned" class="inline-flex items-center gap-1.5 text-amber-700 hover:underline dark:text-amber-400">
+            <span aria-hidden="true" class="inline-block size-2 shrink-0 rounded-full bg-series-u"></span>{{ totals.unassigned|number }} nicht zugeordnet
+          </a>
+          {% else %}<span class="text-faint">Alle Leads zugeordnet</span>{% endif %}
+        </div>
+      </section>
+
+      <section class="flex min-w-0 flex-col rounded-xl border border-line bg-surface p-4 shadow-card sm:p-5">
+        <p class="truncate text-[13px] font-medium text-muted">Abrufquote</p>
+        <p class="mt-2 text-2xl font-semibold tracking-tight text-fg tabular-nums sm:text-[28px]">{{ totals.fetched|percent:totals.all }}</p>
+        <div class="mt-3 h-1 overflow-hidden rounded-full bg-surface-3" aria-hidden="true">
+          <div class="h-full rounded-full bg-fg/80" style="width: {{ totals.fetched|share:totals.all }}%"></div>
+        </div>
+        <div class="mt-auto pt-3 text-xs">
+          {% if totals.failed %}
+          <a href="{% url 'leads' %}?status=failed" class="text-rose-700 hover:underline dark:text-rose-400">{{ totals.failed|number }} fehlgeschlagen</a>
+          {% else %}<span class="text-faint">Keine Abruffehler</span>{% endif %}
+        </div>
+      </section>
+    </div>
+
+    <div class="grid gap-6 xl:grid-cols-3">
+      <section class="rounded-xl border border-line bg-surface shadow-card xl:col-span-2">
+        <div class="flex items-start justify-between gap-4 px-5 pt-4 pb-3">
+          <div class="min-w-0">
+            <h2 class="text-[13px] font-semibold text-fg">Eingang pro Tag</h2>
+            <p class="mt-0.5 text-[13px] text-muted">Letzte {{ days }} Tage, nach Kampagne</p>
+          </div>
+        </div>
+        {% include "dashboard/partials/activity_chart.html" %}
+      </section>
+
+      <section class="rounded-xl border border-line bg-surface shadow-card">
+        <div class="flex items-start justify-between gap-4 px-5 pt-4 pb-3">
+          <div class="min-w-0">
+            <h2 class="text-[13px] font-semibold text-fg">Kampagnen</h2>
+            <p class="mt-0.5 text-[13px] text-muted">Alle Leads, nach Zuordnung</p>
+          </div>
+        </div>
+        <ul class="px-2 pb-2">
+          {% for row in campaign_rows %}
+          <li>
+            <a href="{% url 'leads' %}?kampagne={{ row.key }}" class="group block w-full rounded-lg px-3 py-3 text-left transition-colors hover:bg-surface-2">
+              <div class="flex items-center gap-2.5">
+                <span aria-hidden="true" class="inline-block size-2 shrink-0 rounded-[3px] {{ row.dot }}"></span>
+                <span class="min-w-0 flex-1 truncate text-[13px] font-medium text-fg">{{ row.name }}</span>
+                <span class="text-[13px] font-semibold text-fg tabular-nums">{{ row.count|number }}</span>
+                <span class="w-10 text-right text-xs text-muted tabular-nums">{{ row.count|percent:totals.all }}</span>
+              </div>
+              <div class="mt-2 ml-[18px] h-1 overflow-hidden rounded-full bg-surface-3">
+                <div class="h-full rounded-full {{ row.dot }}" style="width: {{ row.share|floatformat:'1u' }}%"></div>
+              </div>
+              <p class="mt-1.5 ml-[18px] truncate text-xs text-muted" title="{{ row.detail }}">{{ row.detail }}</p>
+            </a>
+          </li>
+          {% endfor %}
+        </ul>
+      </section>
+    </div>
+
+    <section class="overflow-hidden rounded-xl border border-line bg-surface shadow-card">
+      <div class="flex items-start justify-between gap-4 px-5 pt-4 pb-3">
+        <div class="min-w-0">
+          <h2 class="text-[13px] font-semibold text-fg">Neueste Leads</h2>
+          <p class="mt-0.5 text-[13px] text-muted">Live aktualisiert, neueste zuerst</p>
+        </div>
+        <a href="{% url 'leads' %}" class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg">Alle anzeigen {% icon "arrow-right" %}</a>
+      </div>
+      <div class="border-t border-line">
+        {% include "dashboard/partials/lead_table.html" with leads=recent_leads compact=True %}
+      </div>
+    </section>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,7 @@
+{% load leadflow %}{% if lead.fetch_status == "fetched" %}
+<span class="inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap text-emerald-700 dark:text-emerald-400" title="Alle Formularangaben wurden von Meta abgerufen.">{% icon "circle-check" "size-3.5" %} Vollständig</span>
+{% elif lead.fetch_status == "failed" %}
+<span class="inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap text-rose-700 dark:text-rose-400" title="Die Formularangaben konnten nicht von Meta abgerufen werden.">{% icon "circle-alert" "size-3.5" %} Fehlgeschlagen</span>
+{% else %}
+<span class="inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap text-muted" title="Die Formularangaben werden gerade von Meta abgerufen.">{% icon "loader-circle" "size-3.5 animate-spin" %} Wird abgerufen</span>
+{% endif %}

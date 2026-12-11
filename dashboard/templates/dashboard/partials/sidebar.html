@@ -1,0 +1,67 @@
+{% load leadflow %}{% with current=request.resolver_match.url_name %}
+<div class="flex h-full flex-col">
+  <div class="flex h-16 items-center gap-2.5 px-5">
+    {% include "dashboard/partials/logo.html" %}
+    <span class="text-[15px] font-semibold tracking-tight text-fg">leadflow</span>
+    <span class="ml-auto rounded-md border border-line px-1.5 py-0.5 text-[10px] font-medium tracking-wide text-muted uppercase">Lead Ads</span>
+  </div>
+
+  <div class="px-3">
+    <div class="flex items-center gap-3 rounded-lg border border-line bg-surface-2/60 px-3 py-2.5">
+      <span class="flex size-7 items-center justify-center rounded-md bg-[#1877f2] text-[13px] font-bold text-white" aria-hidden="true">f</span>
+      <div class="min-w-0">
+        <p class="truncate text-[13px] font-medium text-fg">{{ page_name|default:"Keine Seite verbunden" }}</p>
+        <p class="truncate text-xs text-muted">Facebook-Seite</p>
+      </div>
+    </div>
+  </div>
+
+  <nav class="mt-5 flex-1 px-3" aria-label="Hauptnavigation">
+    <p class="px-2.5 pb-2 text-[11px] font-medium tracking-wider text-faint uppercase">Arbeitsbereich</p>
+    <ul class="space-y-0.5">
+      <li>
+        <a href="{% url 'overview' %}" {% if current == 'overview' %}aria-current="page"{% endif %}
+           class="group flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13px] font-medium transition-colors {% if current == 'overview' %}bg-surface-3 text-fg{% else %}text-muted hover:bg-surface-2 hover:text-fg{% endif %}">
+          {% if current == 'overview' %}{% icon "layout-grid" "size-4 text-fg" %}{% else %}{% icon "layout-grid" "size-4 text-faint group-hover:text-muted" %}{% endif %}
+          Übersicht
+        </a>
+      </li>
+      <li>
+        <a href="{% url 'leads' %}" {% if current == 'leads' or current == 'lead' %}aria-current="page"{% endif %}
+           class="group flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13px] font-medium transition-colors {% if current == 'leads' or current == 'lead' %}bg-surface-3 text-fg{% else %}text-muted hover:bg-surface-2 hover:text-fg{% endif %}">
+          {% if current == 'leads' or current == 'lead' %}{% icon "inbox" "size-4 text-fg" %}{% else %}{% icon "inbox" "size-4 text-faint group-hover:text-muted" %}{% endif %}
+          Leads
+          <span class="nav-lead-count ml-auto text-xs text-faint tabular-nums">{% if nav_lead_count %}{{ nav_lead_count|number }}{% endif %}</span>
+        </a>
+      </li>
+      <li>
+        <a href="{% url 'connection' %}" {% if current == 'connection' %}aria-current="page"{% endif %}
+           class="group flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13px] font-medium transition-colors {% if current == 'connection' %}bg-surface-3 text-fg{% else %}text-muted hover:bg-surface-2 hover:text-fg{% endif %}">
+          {% if current == 'connection' %}{% icon "plug-zap" "size-4 text-fg" %}{% else %}{% icon "plug-zap" "size-4 text-faint group-hover:text-muted" %}{% endif %}
+          Verbindung
+          <span class="nav-status ml-auto inline-flex">{% include "dashboard/partials/status_dot.html" with state=nav_meta_state %}</span>
+        </a>
+      </li>
+    </ul>
+  </nav>
+
+  <div class="space-y-3 border-t border-line p-4">
+    <div class="flex items-center gap-2.5 text-xs" data-live-indicator title="Neue Leads erscheinen automatisch">
+      {% include "dashboard/partials/live_dot.html" %}
+      <span class="font-medium text-fg-2" data-live-label>Live</span>
+      <span class="truncate text-faint" data-live-text>Neue Leads erscheinen automatisch</span>
+    </div>
+
+    <div role="radiogroup" aria-label="Farbschema" class="grid grid-cols-3 gap-0.5 rounded-lg border border-line bg-surface-2 p-0.5">
+      <button type="button" role="radio" data-theme-choice="light" class="flex h-7 items-center justify-center gap-1.5 rounded-md text-xs font-medium text-muted transition-colors hover:text-fg aria-checked:bg-surface aria-checked:text-fg aria-checked:shadow-xs">{% icon "sun" "size-3.5" %} Hell</button>
+      <button type="button" role="radio" data-theme-choice="dark" class="flex h-7 items-center justify-center gap-1.5 rounded-md text-xs font-medium text-muted transition-colors hover:text-fg aria-checked:bg-surface aria-checked:text-fg aria-checked:shadow-xs">{% icon "moon" "size-3.5" %} Dunkel</button>
+      <button type="button" role="radio" data-theme-choice="system" class="flex h-7 items-center justify-center gap-1.5 rounded-md text-xs font-medium text-muted transition-colors hover:text-fg aria-checked:bg-surface aria-checked:text-fg aria-checked:shadow-xs">{% icon "monitor" "size-3.5" %} System</button>
+    </div>
+
+    <div class="flex items-center justify-between text-xs text-faint">
+      <a href="/datenschutz.html" hx-boost="false" class="inline-flex items-center gap-1.5 hover:text-muted">{% icon "shield-check" "size-3.5" %} Datenschutz</a>
+      <span class="tabular-nums">Graph API {{ graph_api_version }}</span>
+    </div>
+  </div>
+</div>
+{% endwith %}

@@ -1,0 +1,49 @@
+{% load leadflow %}
+<section class="overflow-hidden rounded-xl border border-line bg-surface shadow-card">
+  <div class="border-b border-line bg-[radial-gradient(ellipse_at_top,color-mix(in_oklab,var(--accent)_8%,transparent),transparent_70%)] px-6 py-10 text-center sm:py-12">
+    <div class="mx-auto flex size-12 items-center justify-center rounded-xl border border-line bg-surface shadow-card">{% icon "inbox" "size-6 text-fg-2" %}</div>
+    <h2 class="mt-5 text-lg font-semibold tracking-tight text-fg">Noch keine Leads</h2>
+    <p class="mx-auto mt-2 max-w-md text-sm text-muted">Sobald jemand eines deiner Lead-Formulare ausfüllt, erscheint die Anfrage hier – in Echtzeit und bereits der richtigen Kampagne zugeordnet.</p>
+  </div>
+  {% with ready=meta.state|default:"" %}
+  <ol class="grid divide-y divide-line sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+    <li class="flex flex-col gap-3 p-5">
+      <div class="flex items-center gap-2.5">
+        {% if ready == "ok" or ready == "warning" %}
+        <span class="flex size-6 items-center justify-center rounded-full bg-emerald-500/15 text-xs font-semibold text-emerald-700 dark:text-emerald-400">✓</span>
+        {% else %}
+        <span class="flex size-6 items-center justify-center rounded-full border border-line bg-surface-2 text-xs font-semibold text-muted">1</span>
+        {% endif %}
+        {% icon "plug-zap" "size-4 text-faint" %}
+        <span class="text-[13px] font-semibold text-fg">Meta verbinden</span>
+      </div>
+      {% if ready == "ok" or ready == "warning" %}
+      <p class="text-[13px] text-muted">Die Anbindung ist eingerichtet – Meta kann Leads zustellen.</p>
+      {% else %}
+      <p class="text-[13px] text-muted">Zugangsdaten, Webhook und Seiten-Abo prüfen.</p>
+      <div><a href="{% url 'connection' %}" class="inline-flex h-8 items-center gap-1.5 rounded-lg bg-fg px-2.5 text-[13px] font-medium text-bg shadow-xs hover:bg-fg/85">Verbindung prüfen</a></div>
+      {% endif %}
+    </li>
+    <li class="flex flex-col gap-3 p-5">
+      <div class="flex items-center gap-2.5">
+        <span class="flex size-6 items-center justify-center rounded-full border border-line bg-surface-2 text-xs font-semibold text-muted">2</span>
+        {% icon "send" "size-4 text-faint" %}
+        <span class="text-[13px] font-semibold text-fg">Test-Lead senden</span>
+      </div>
+      <p class="text-[13px] text-muted">Im Lead Ads Testing Tool ein Formular wählen und „Lead erstellen“ klicken.</p>
+      <div>
+        <a href="https://developers.facebook.com/tools/lead-ads-testing" target="_blank" rel="noreferrer" hx-boost="false"
+           class="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 text-[13px] font-medium text-fg shadow-xs hover:bg-surface-2">Testing Tool öffnen {% icon "external-link" "size-3.5" %}</a>
+      </div>
+    </li>
+    <li class="flex flex-col gap-3 p-5">
+      <div class="flex items-center gap-2.5">
+        <span class="flex size-6 items-center justify-center rounded-full border border-line bg-surface-2 text-xs font-semibold text-muted">3</span>
+        {% icon "inbox" "size-4 text-faint" %}
+        <span class="text-[13px] font-semibold text-fg">Lead erscheint hier</span>
+      </div>
+      <p class="text-[13px] text-muted">Innerhalb weniger Sekunden, ohne Neuladen – bereits der Kampagne zugeordnet.</p>
+    </li>
+  </ol>
+  {% endwith %}
+</section>
