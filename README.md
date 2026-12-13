@@ -262,11 +262,12 @@ python manage.py meta_token --write   # Explorer-Token → dauerhafter Seiten-To
 python manage.py meta_check           # Meta-Anbindung prüfen (Exit-Code 1 bei Fehlern)
 python manage.py seed_demo            # erfundene Demo-Leads über vier Wochen (--reset / --clear)
 python manage.py simulate_webhook     # signierte Test-Meldung an den laufenden Dienst
+python manage.py meta_test_lead       # echter Test-Lead über die Graph API (--form a|b|ID, --list)
 ```
 
 Im Container jeweils mit `docker compose exec app` davor. Die Demo-Leads dienen nur der
 Entwicklung (Präfix `demo-`, Adressen unter `example.com`). Für Screenshots und Video werden
-echte Test-Leads aus dem Lead Ads Testing Tool verwendet.
+echte Test-Leads aus Meta verwendet, über das Lead Ads Testing Tool oder `meta_test_lead`.
 
 ### Webhooks lokal simulieren
 
