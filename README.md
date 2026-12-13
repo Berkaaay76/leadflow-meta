@@ -379,31 +379,14 @@ Kundenseiten fehlt:
 
 ## Troubleshooting während der Entwicklung
 
-**Meta hat den API-Zugriff der App gesperrt.** Mitten in der Entwicklung schlug jeder Aufruf
-der Graph API fehl, auch die Token-Prüfung mit dem App-Token selbst:
+- **Telefonnummer nicht verifizierbar:** Beim Einrichten des Meta-Entwicklerkontos ließ sich meine
+  Telefonnummer nicht verifizieren, was die Einrichtung verzögert hat.
+- **API-Zugriff gesperrt:** Später lehnte Meta jeden Graph-API-Aufruf mit „API access blocked.“
+  (Code 200/5258005) ab – ein Problem des Entwicklerkontos, nicht des Codes; ein neuer Token half
+  nicht. Nach der Freischaltung ließen sich die gespeicherten Test-Leads erneut abrufen. Der Dienst
+  meldet diesen Fall seitdem gesondert (`app_blocked`).
 
-```
-API access blocked. (Code 200, Subcode 5258005)
-```
-
-Am Code lag es nicht: Webhook, Signatur und Zuordnung liefen weiter, nur der Lead-Abruf bei Meta
-nicht. Ein neuer Token half ebenfalls nicht. Die Ursache lag beim verifizierten
-Meta-Entwicklerkonto, über das die App läuft: Solange es Probleme mit dem Konto gab, war auch der
-API-Zugriff der App gesperrt. Erst nachdem der Zugriff über developers.facebook.com
-wiederhergestellt war, lieferte die API wieder Daten. Die bis dahin gespeicherten Test-Leads
-ließen sich danach ohne Datenverlust erneut abrufen.
-
-Was ich daraus übernommen habe:
-
-- Der Dienst erkennt diesen Fall jetzt gesondert (`app_blocked`) und meldet, dass ein neuer Token
-  nicht hilft und das App-Dashboard der richtige Ort ist. Vorher hätte die Meldung „Berechtigung
-  fehlt“ in die falsche Richtung geführt.
-- Für den Live-Betrieb heißt das: Die Meta-App sollte über ein verifiziertes Business-Konto der
-  Agentur laufen, nicht über ein persönliches Entwicklerkonto (siehe
-  [Was für den Live-Betrieb noch fehlt](#was-für-den-live-betrieb-noch-fehlt)).
-
-Weitere typische Fehlerbilder und die Prüfreihenfolge stehen in
-[docs/troubleshooting.md](docs/troubleshooting.md).
+Weitere Fehlerbilder: [docs/troubleshooting.md](docs/troubleshooting.md).
 
 ## Einsatz von KI-Werkzeugen
 
