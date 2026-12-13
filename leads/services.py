@@ -40,8 +40,14 @@ class LeadNotification:
     created_time: int | None = None  # Unix-Zeit in Sekunden
 
 
-def ingest(notification: LeadNotification, raw_value: object) -> tuple[str, Lead]:
-    """Speichert einen gemeldeten Lead. Gibt `created` oder `duplicate` zurück."""
+def ingest(
+    notification: LeadNotification, raw_value: object, *, fetch_inline: bool = False
+) -> tuple[str, Lead]:
+    """Speichert einen gemeldeten Lead. Gibt `created` oder `duplicate` zurück.
+
+    `fetch_inline` ruft die Details sofort ab statt im Hintergrund, z. B. in Befehlen, die
+    danach beendet werden.
+    """
     assignment = resolve_campaign(notification.page_id, notification.form_id, get_campaign_config())
     now = timezone.now()
     meta_created_at = (
@@ -88,18 +94,18 @@ def ingest(notification: LeadNotification, raw_value: object) -> tuple[str, Lead
             lead.leadgen_id,
             lead.campaign_key or f"nicht zugeordnet ({lead.unassigned_reason})",
         )
-        schedule_fetch(lead.pk)
+        schedule_fetch(lead.pk, inline=fetch_inline)
     else:
         logger.info("Doppelte Meldung für Lead %s – nicht erneut gespeichert", lead.leadgen_id)
         # Eine erneute Meldung ist eine gute Gelegenheit, einen fehlgeschlagenen Abruf nachzuholen.
         if lead.fetch_status == Lead.FetchStatus.FAILED:
-            schedule_fetch(lead.pk)
+            schedule_fetch(lead.pk, inline=fetch_inline)
 
     return ("created" if created else "duplicate"), lead
 
 
-def schedule_fetch(lead_id: int) -> None:
-    if settings.LEAD_FETCH_INLINE:
+def schedule_fetch(lead_id: int, *, inline: bool = False) -> None:
+    if inline or settings.LEAD_FETCH_INLINE:
         fetch_and_store(lead_id)
     else:
         _executor.submit(_fetch_in_thread, lead_id)
