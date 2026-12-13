@@ -195,10 +195,8 @@ mit einer Rolle in der App (du als Admin) und deren eigene Seiten beteiligt sind
 
 ### Schritt 11: App für die Seite abonnieren
 
-Die App bekommt Webhooks einer Seite erst, wenn sie auf der Seite **installiert** ist. Am
-einfachsten über leadflow selbst: Dashboard → **Verbindung** → „Seite jetzt abonnieren“.
-
-Oder im Explorer mit dem Seiten-Token:
+Die App bekommt Webhooks einer Seite erst, wenn sie auf der Seite **installiert** ist. Dazu im
+Graph API Explorer mit dem Seiten-Token senden:
 
 ```
 POST /<SEITEN-ID>/subscribed_apps?subscribed_fields=leadgen
@@ -243,8 +241,7 @@ python manage.py meta_check
 ```
 
 Der Befehl prüft der Reihe nach Konfiguration, Token (Gültigkeit, Typ, Ablauf, Rechte), Seite,
-Webhook-URL im App-Dashboard und das Abo der Seite. Dieselbe Prüfung zeigt die
-Seite **Verbindung** im Dashboard. Wenn trotzdem keine Leads ankommen, hilft
+Webhook-URL im App-Dashboard und das Abo der Seite. Wenn trotzdem keine Leads ankommen, hilft
 [troubleshooting.md](troubleshooting.md).
 
 ## Häufige Stolpersteine

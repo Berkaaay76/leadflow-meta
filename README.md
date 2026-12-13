@@ -170,9 +170,9 @@ Stellen:
    Zugangsschlüssel (META_PAGE_ACCESS_TOKEN) ist abgelaufen. Erzeuge einen dauerhaften
    Seiten-Token (python manage.py meta_token) …“_. Die Originalmeldung von Meta mit Fehlercode
    hängt zur Fehlersuche an.
-2. **Im Dashboard:** Ein Hinweis oben auf jeder Seite nennt das erste Problem der Anbindung und
-   die Zahl der unvollständigen Leads, mit „Erneut abrufen“.
-3. **Auf der Seite „Verbindung“** und per `python manage.py meta_check`:
+2. **Im Dashboard:** Ein Hinweis oben nennt die Zahl der unvollständig abgerufenen Leads, mit
+   „Erneut abrufen“ für alle auf einmal.
+3. **In der Kommandozeile** prüft `python manage.py meta_check` die ganze Anbindung:
 
 ```
 Meta-Anbindung (Graph API v27.0)
@@ -209,8 +209,6 @@ und ein dunkles Farbschema (Standard: wie das Betriebssystem).
 - **Leads (`/leads`):** Reiter je Kampagne und „Nicht zugeordnet“, Suche nach Name, E-Mail und
   Telefon (<kbd>⌘</kbd>/<kbd>Strg</kbd>+<kbd>K</kbd>), Statusfilter und seitenweise Anzeige. Die
   Filter stehen in der URL, gefilterte Ansichten lassen sich teilen.
-- **Verbindung (`/verbindung`):** die Prüfung der Meta-Anbindung als Schrittfolge, mit
-  Lösungshinweisen, der Schaltfläche „Seite jetzt abonnieren“ und der Kampagnen-Zuordnung.
 - **Detailansicht:** Kontakt mit E-Mail-, Anruf- und Kopier-Schaltflächen, alle
   Formularantworten, die Zuordnung mit Begründung, ein Verlauf (ausgefüllt → Webhook → zugeordnet
   → abgerufen) und die technischen IDs.
@@ -235,7 +233,7 @@ Webhook, der Health-Check und die Datenschutzseite bleiben öffentlich.
 | `POST /webhooks/meta`        | Lead-Meldungen von Meta (signiert, ohne CSRF-Token) |
 | `GET /api/health`            | Liveness-Check für Docker, ohne Login               |
 | `GET /datenschutz.html`      | Datenschutzhinweise (für die Meta-App erforderlich) |
-| `/`, `/leads`, `/verbindung` | Dashboard                                           |
+| `/`, `/leads`                | Dashboard                                           |
 
 ## Entwicklung
 

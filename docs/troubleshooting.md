@@ -4,9 +4,8 @@ Die Prüfung folgt dem Weg, den ein Lead nimmt: **Meta → Tunnel → Webhook �
 Datenbank → Dashboard**. Jede Stufe setzt die vorige voraus. Deshalb lohnt es sich, in dieser
 Reihenfolge zu prüfen, statt an mehreren Stellen gleichzeitig zu ändern.
 
-> **Abkürzung:** `python manage.py meta_check` (oder die Seite **Verbindung** im Dashboard)
-> prüft die Schritte 3–6 automatisch und sagt, was fehlt. Im Container:
-> `docker compose exec app python manage.py meta_check`.
+> **Abkürzung:** `python manage.py meta_check` prüft die Schritte 3–6 automatisch und sagt, was
+> fehlt. Im Container: `docker compose exec app python manage.py meta_check`.
 
 ## 1. Läuft der Dienst?
 
@@ -40,7 +39,9 @@ Objekt **Page** und Feld **leadgen**.
 ## 4. Ist die App für die Seite abonniert?
 
 `python manage.py meta_check` → **Seiten-Abo**. Ohne Abo schickt Meta für diese Seite gar nichts.
-Abhilfe: auf der Seite **Verbindung** „Seite jetzt abonnieren“ klicken.
+Abhilfe: im Graph API Explorer mit dem Seiten-Token
+`POST /<SEITEN-ID>/subscribed_apps?subscribed_fields=leadgen` senden (siehe
+[meta-setup.md](meta-setup.md), Schritt 11).
 
 Häufig übersehen:
 
