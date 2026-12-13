@@ -241,8 +241,7 @@ python manage.py meta_check
 ```
 
 Der Befehl prüft der Reihe nach Konfiguration, Token (Gültigkeit, Typ, Ablauf, Rechte), Seite,
-Webhook-URL im App-Dashboard und das Abo der Seite. Wenn trotzdem keine Leads ankommen, hilft
-[troubleshooting.md](troubleshooting.md).
+Webhook-URL im App-Dashboard und das Abo der Seite.
 
 ## Häufige Stolpersteine
 

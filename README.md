@@ -195,9 +195,6 @@ Meta-Anbindung (Graph API v27.0)
 | Rate Limit                  | 4, 17, 32, 613 | Später erneut abrufen                                               |
 | Meta/Netzwerk gestört       | 1, 2, 5xx      | Wird automatisch wiederholt                                         |
 
-Die Prüfreihenfolge, wenn gar keine Leads ankommen, steht in
-**[docs/troubleshooting.md](docs/troubleshooting.md)**.
-
 ## Dashboard
 
 Das Dashboard zeigt alle Leads mit Name, Kontakt, Formular, Kampagne, Eingangszeit und Status. Es
@@ -386,8 +383,6 @@ Kundenseiten fehlt:
   (Code 200/5258005) ab – ein Problem des Entwicklerkontos, nicht des Codes; ein neuer Token half
   nicht. Nach der Freischaltung ließen sich die gespeicherten Test-Leads erneut abrufen. Der Dienst
   meldet diesen Fall seitdem gesondert (`app_blocked`).
-
-Weitere Fehlerbilder: [docs/troubleshooting.md](docs/troubleshooting.md).
 
 ## Einsatz von KI-Werkzeugen
 
