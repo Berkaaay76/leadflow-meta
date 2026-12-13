@@ -8,14 +8,13 @@ Das sind genau die Fragen, die man sich stellt, wenn keine Leads ankommen:
 4. Kennt Meta unsere Webhook-URL?         (App-Abo für Objekt `page`, Feld `leadgen`)
 5. Ist die App für die Seite abonniert?   (subscribed_apps mit Feld `leadgen`)
 
-Das Ergebnis zeigt die Seite „Verbindung“ im Dashboard und `python manage.py meta_check`.
+Aufgerufen über `python manage.py meta_check`.
 """
 
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from django.conf import settings
-from django.core.cache import cache
 from django.utils import timezone
 
 from leadflow.env import missing_meta_settings
@@ -30,7 +29,6 @@ REQUIRED_PERMISSIONS = (
     "pages_manage_ads",
 )
 EXPIRY_WARNING_DAYS = 7
-CACHE_KEY = "meta-status"
 TOKEN_SKIPPED = "Übersprungen, weil der Token nicht geprüft werden konnte."
 
 
@@ -50,31 +48,9 @@ class MetaStatus:
     page: dict | None
     checks: list[StatusCheck] = field(default_factory=list)
 
-    @property
-    def first_error(self) -> StatusCheck | None:
-        return next((check for check in self.checks if check.state == "error"), None)
 
-
-def get_status(refresh: bool = False) -> MetaStatus:
-    """Zwischengespeichert, damit nicht jeder Seitenaufruf die Graph API belastet."""
-    if not refresh:
-        cached = cache.get(CACHE_KEY)
-        if cached is not None:
-            return cached
-    status = StatusChecker(page_client(), get_campaign_config()).run()
-    cache.set(CACHE_KEY, status, settings.META_STATUS_CACHE_SECONDS)
-    return status
-
-
-def subscribe_page() -> str:
-    """Abonniert die App für `leadgen`-Webhooks der Seite, zu der der Token gehört."""
-    client = page_client()
-    if client is None:
-        raise RuntimeError("META_PAGE_ACCESS_TOKEN fehlt")
-    page = client.get("me", {"fields": "id"})
-    client.post(f"{page['id']}/subscribed_apps", {"subscribed_fields": "leadgen"})
-    cache.delete(CACHE_KEY)
-    return page["id"]
+def get_status() -> MetaStatus:
+    return StatusChecker(page_client(), get_campaign_config()).run()
 
 
 class StatusChecker:
@@ -275,7 +251,11 @@ class StatusChecker:
 
     def check_subscription(self, page_id: str) -> StatusCheck:
         title = "Seiten-Abo"
-        hint = "App für die Seite abonnieren: „Seite jetzt abonnieren“ auf der Seite Verbindung."
+        hint = (
+            "Im Graph API Explorer mit dem Seiten-Token "
+            f"POST /{page_id}/subscribed_apps?subscribed_fields=leadgen senden "
+            "(docs/meta-setup.md, Schritt 11)."
+        )
         try:
             apps = self.client.get(f"{page_id}/subscribed_apps")["data"]
         except Exception as error:

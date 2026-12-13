@@ -20,7 +20,7 @@ class Command(BaseCommand):
     help = "Prüft Zugangsdaten, Token, Seite, Webhook-URL und Seiten-Abo bei Meta."
 
     def handle(self, *args, **options):
-        status = get_status(refresh=True)
+        status = get_status()
         self.stdout.write(f"\nMeta-Anbindung (Graph API {settings.META.graph_api_version})\n")
         # Django färbt nur im Terminal; in Logs und Pipes bleibt die Ausgabe frei von Steuerzeichen.
         colors = {

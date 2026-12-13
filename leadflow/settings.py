@@ -80,8 +80,6 @@ DATABASES = {
 }
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
-CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
-
 LANGUAGE_CODE = "de"
 TIME_ZONE = config.time_zone
 USE_I18N = False
@@ -110,7 +108,6 @@ PUBLIC_PATH_PREFIXES = ("/webhooks/", "/api/health", "/datenschutz", "/static/",
 # Tests setzen einen httpx.MockTransport ein, damit nie echte Meta-Aufrufe passieren.
 META_GRAPH_TRANSPORT = None
 META_GRAPH_RETRY_DELAYS = (0.5, 2.0)
-META_STATUS_CACHE_SECONDS = 60
 # Leads werden im Hintergrund bei Meta abgerufen; Tests rufen synchron ab.
 LEAD_FETCH_INLINE = False
 

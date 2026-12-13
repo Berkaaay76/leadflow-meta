@@ -5,7 +5,7 @@ from dataclasses import replace
 
 import pytest
 
-from meta.status import REQUIRED_PERMISSIONS, get_status, subscribe_page
+from meta.status import REQUIRED_PERMISSIONS, get_status
 
 from .conftest import APP_ID, FOREIGN_PAGE_ID, PAGE_ID, graph_error
 
@@ -116,19 +116,3 @@ def test_meldet_fehlende_konfiguration_ohne_meta_aufzurufen(graph, settings):
     assert status.state == "error"
     assert "META_PAGE_ACCESS_TOKEN" in status.checks[0].message
     assert graph.calls == []
-
-
-def test_speichert_das_ergebnis_zwischen(healthy):
-    get_status()
-    calls = len(healthy.calls)
-    get_status()
-    assert len(healthy.calls) == calls
-    get_status(refresh=True)
-    assert len(healthy.calls) > calls
-
-
-def test_abonniert_die_app_fuer_leadgen_webhooks_der_seite(healthy):
-    healthy.routes[f"POST /{PAGE_ID}/subscribed_apps"] = {"success": True}
-    assert subscribe_page() == PAGE_ID
-    post = next(call for call in healthy.calls if call.method == "POST")
-    assert post.url.params["subscribed_fields"] == "leadgen"

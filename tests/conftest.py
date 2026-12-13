@@ -4,7 +4,6 @@ from dataclasses import dataclass, field, replace
 
 import httpx
 import pytest
-from django.core.cache import cache
 
 from meta.signature import SIGNATURE_HEADER, sign
 
@@ -58,9 +57,7 @@ def _isolated(settings, tmp_path):
         page_access_token=None,
     )
     settings.DASHBOARD_AUTH = None
-    cache.clear()
     yield
-    cache.clear()
 
 
 @pytest.fixture
