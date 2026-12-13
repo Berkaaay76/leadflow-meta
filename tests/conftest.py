@@ -45,7 +45,7 @@ LEAD_FIELDS = [
 
 @pytest.fixture(autouse=True)
 def _isolated(settings, tmp_path):
-    """Jeder Test bekommt Test-Kampagnen, Test-Zugangsdaten und einen leeren Cache."""
+    """Jeder Test bekommt Test-Kampagnen und Test-Zugangsdaten."""
     path = tmp_path / "campaigns.json"
     path.write_text(json.dumps(CAMPAIGNS))
     settings.CAMPAIGNS_CONFIG_PATH = str(path)

@@ -82,6 +82,9 @@ class GraphClient:
     def post(self, path: str, params: dict | None = None, *, access_token=_UNSET) -> dict:
         return self._request("POST", path, params or {}, access_token)
 
+    def delete(self, path: str, params: dict | None = None, *, access_token=_UNSET) -> dict:
+        return self._request("DELETE", path, params or {}, access_token)
+
     def _request(self, method: str, path: str, params: dict, access_token) -> dict:
         """`access_token=None` ruft ohne Token auf (Token-Tausch), sonst gilt der Standard-Token."""
         token = self.access_token if access_token is _UNSET else access_token
