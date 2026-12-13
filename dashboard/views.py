@@ -8,8 +8,6 @@ from django.views.decorators.http import require_GET, require_POST
 from leads.campaigns import get_campaign_config
 from leads.models import Lead
 from leads.services import fetch_and_store, refetch_failed
-from meta import status as meta_status
-from meta.graph import describe_error
 
 from . import presenters, queries
 
@@ -59,8 +57,6 @@ def overview(request: HttpRequest) -> HttpResponse:
             "campaign_rows": presenters.campaign_rows(config, totals, series),
             "recent_leads": Lead.objects.all()[:6],
             "series": presenters.series_lookup(series),
-            # Nur für den Leerzustand nötig (Schritt „Meta verbinden“), dann aus dem Cache.
-            "meta": meta_status.get_status() if totals.all == 0 else None,
         },
     )
     response.set_cookie(DAYS_COOKIE, str(days), max_age=365 * 86_400, samesite="Lax")
@@ -154,62 +150,13 @@ def leads_refetch_failed(request: HttpRequest) -> HttpResponse:
     return _trigger(HttpResponse(status=204), toast=toast, **{"leads-changed": {}})
 
 
-# --- Verbindung -------------------------------------------------------------------------
-
-
-def _connection(request: HttpRequest, status, **events) -> HttpResponse:
-    config = get_campaign_config()
-    response = render(
-        request,
-        "dashboard/connection.html",
-        {
-            "status": status,
-            "config": config,
-            "series": presenters.series_lookup(presenters.build_series(config)),
-        },
-    )
-    return _trigger(response, **events) if events else response
-
-
-@require_GET
-def connection(request: HttpRequest) -> HttpResponse:
-    return _connection(request, meta_status.get_status())
-
-
-@require_POST
-def connection_refresh(request: HttpRequest) -> HttpResponse:
-    return _connection(request, meta_status.get_status(refresh=True))
-
-
-@require_POST
-def connection_subscribe(request: HttpRequest) -> HttpResponse:
-    try:
-        meta_status.subscribe_page()
-    except Exception as error:
-        message = str(error) if isinstance(error, RuntimeError) else describe_error(error)[1]
-        return _connection(
-            request,
-            meta_status.get_status(),
-            toast=_toast("error", "Abonnieren fehlgeschlagen", message),
-        )
-    return _connection(
-        request,
-        meta_status.get_status(refresh=True),
-        toast=_toast("success", "Seite abonniert", "Meta sendet jetzt Lead-Webhooks."),
-    )
-
-
 # --- Bausteine, die nachgeladen werden ---------------------------------------------------
 
 
 @require_GET
 def alerts(request: HttpRequest) -> HttpResponse:
-    """Hinweise oben auf jeder Seite. Lädt nach, damit die Meta-Prüfung den Seitenaufbau nicht bremst."""
-    return render(
-        request,
-        "dashboard/partials/alerts.html",
-        {"meta": meta_status.get_status(), "failed": queries.totals().failed},
-    )
+    """Hinweis auf unvollständig abgerufene Leads; lädt nach jeder Änderung neu."""
+    return render(request, "dashboard/partials/alerts.html", {"failed": queries.totals().failed})
 
 
 @require_GET

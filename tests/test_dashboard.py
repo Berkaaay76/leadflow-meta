@@ -247,28 +247,18 @@ class TestLiveAktualisierung:
         assert "toast" not in events
 
 
-class TestVerbindung:
-    def test_zeigt_den_status_und_die_zuordnung(self, client):
-        response = client.get("/verbindung")
-        assert response.status_code == 200
-        assert "Handlungsbedarf" in response.text  # kein Seiten-Token konfiguriert
-        assert "META_PAGE_ACCESS_TOKEN" in response.text
-        assert "Formular A" in response.text
-
-    def test_meldet_fehler_beim_abonnieren_verstaendlich(self, client, graph):
-        graph.routes["GET /me"] = {"id": PAGE_ID}
-        graph.routes[f"POST /{PAGE_ID}/subscribed_apps"] = graph_error(
-            200, "Requires pages_manage_metadata"
-        )
-        response = client.post("/verbindung/abonnieren", headers={"HX-Request": "true"})
-        toast = json.loads(response["HX-Trigger"])["toast"]
-        assert toast["tone"] == "error"
-        assert "Berechtigung" in toast["text"]
-
-    def test_hinweise_zeigen_probleme_und_fehlgeschlagene_abrufe(self, client, leads):
+class TestHinweise:
+    def test_zeigt_fehlgeschlagene_abrufe(self, client, leads):
         response = client.get("/teile/hinweise")
-        assert "Meta-Anbindung: Konfiguration" in response.text
         assert "1 Lead konnte nicht vollständig abgerufen werden" in response.text
+        assert "Erneut abrufen" in response.text
+
+    def test_bleibt_leer_ohne_fehlgeschlagene_abrufe(self, client):
+        assert "Lead" not in client.get("/teile/hinweise").text
+
+    def test_es_gibt_keine_verbindungsseite_im_dashboard(self, client):
+        assert client.get("/verbindung").status_code == 404
+        assert "Verbindung" not in client.get("/").text
 
 
 class TestBetrieb:

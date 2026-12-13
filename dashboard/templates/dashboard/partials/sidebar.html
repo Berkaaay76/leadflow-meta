@@ -34,14 +34,6 @@
           <span class="nav-lead-count ml-auto text-xs text-faint tabular-nums">{% if nav_lead_count %}{{ nav_lead_count|number }}{% endif %}</span>
         </a>
       </li>
-      <li>
-        <a href="{% url 'connection' %}" {% if current == 'connection' %}aria-current="page"{% endif %}
-           class="group flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13px] font-medium transition-colors {% if current == 'connection' %}bg-surface-3 text-fg{% else %}text-muted hover:bg-surface-2 hover:text-fg{% endif %}">
-          {% if current == 'connection' %}{% icon "plug-zap" "size-4 text-fg" %}{% else %}{% icon "plug-zap" "size-4 text-faint group-hover:text-muted" %}{% endif %}
-          Verbindung
-          <span class="nav-status ml-auto inline-flex">{% include "dashboard/partials/status_dot.html" with state=nav_meta_state %}</span>
-        </a>
-      </li>
     </ul>
   </nav>
 
@@ -58,9 +50,8 @@
       <button type="button" role="radio" data-theme-choice="system" class="flex h-7 items-center justify-center gap-1.5 rounded-md text-xs font-medium text-muted transition-colors hover:text-fg aria-checked:bg-surface aria-checked:text-fg aria-checked:shadow-xs">{% icon "monitor" "size-3.5" %} System</button>
     </div>
 
-    <div class="flex items-center justify-between text-xs text-faint">
+    <div class="flex items-center text-xs text-faint">
       <a href="/datenschutz.html" hx-boost="false" class="inline-flex items-center gap-1.5 hover:text-muted">{% icon "shield-check" "size-3.5" %} Datenschutz</a>
-      <span class="tabular-nums">Graph API {{ graph_api_version }}</span>
     </div>
   </div>
 </div>
