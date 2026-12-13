@@ -22,6 +22,7 @@ Gebaut mit **Django 6**, **htmx** und **Tailwind CSS 4**, Datenbank **SQLite**, 
 - [Betrieb auf einem Server](#betrieb-auf-einem-server)
 - [Was für den Live-Betrieb noch fehlt](#was-für-den-live-betrieb-noch-fehlt)
 - [Risiken und Grenzen](#risiken-und-grenzen)
+- [Troubleshooting während der Entwicklung](#troubleshooting-während-der-entwicklung)
 - [Einsatz von KI-Werkzeugen](#einsatz-von-ki-werkzeugen)
 
 ## Schnellstart
@@ -375,6 +376,34 @@ Kundenseiten fehlt:
 - **Formularwechsel:** Ein neues oder dupliziertes Formular landet bei „nicht zugeordnet“, bis
   seine ID in `config/campaigns.json` steht. Das ist gewollt, muss aber bei jeder neuen Kampagne
   mitgepflegt werden.
+
+## Troubleshooting während der Entwicklung
+
+**Meta hat den API-Zugriff der App gesperrt.** Mitten in der Entwicklung schlug jeder Aufruf
+der Graph API fehl, auch die Token-Prüfung mit dem App-Token selbst:
+
+```
+API access blocked. (Code 200, Subcode 5258005)
+```
+
+Am Code lag es nicht: Webhook, Signatur und Zuordnung liefen weiter, nur der Lead-Abruf bei Meta
+nicht. Ein neuer Token half ebenfalls nicht. Die Ursache lag beim verifizierten
+Meta-Entwicklerkonto, über das die App läuft: Solange es Probleme mit dem Konto gab, war auch der
+API-Zugriff der App gesperrt. Erst nachdem der Zugriff über developers.facebook.com
+wiederhergestellt war, lieferte die API wieder Daten. Die bis dahin gespeicherten Test-Leads
+ließen sich danach ohne Datenverlust erneut abrufen.
+
+Was ich daraus übernommen habe:
+
+- Der Dienst erkennt diesen Fall jetzt gesondert (`app_blocked`) und meldet, dass ein neuer Token
+  nicht hilft und das App-Dashboard der richtige Ort ist. Vorher hätte die Meldung „Berechtigung
+  fehlt“ in die falsche Richtung geführt.
+- Für den Live-Betrieb heißt das: Die Meta-App sollte über ein verifiziertes Business-Konto der
+  Agentur laufen, nicht über ein persönliches Entwicklerkonto (siehe
+  [Was für den Live-Betrieb noch fehlt](#was-für-den-live-betrieb-noch-fehlt)).
+
+Weitere typische Fehlerbilder und die Prüfreihenfolge stehen in
+[docs/troubleshooting.md](docs/troubleshooting.md).
 
 ## Einsatz von KI-Werkzeugen
 
