@@ -260,11 +260,13 @@ python manage.py meta_check           # Meta-Anbindung prüfen (Exit-Code 1 bei 
 python manage.py seed_demo            # erfundene Demo-Leads über vier Wochen (--reset / --clear)
 python manage.py simulate_webhook     # signierte Test-Meldung an den laufenden Dienst
 python manage.py meta_test_lead       # echter Test-Lead über die Graph API (--form a|b|ID, --list)
+python manage.py meta_sync_leads      # Leads aller Formulare über die API abgleichen (--watch [SEKUNDEN])
 ```
 
 Im Container jeweils mit `docker compose exec app` davor. Die Demo-Leads dienen nur der
 Entwicklung (Präfix `demo-`, Adressen unter `example.com`). Für Screenshots und Video werden
-echte Test-Leads aus Meta verwendet, über das Lead Ads Testing Tool oder `meta_test_lead`.
+echte Test-Leads aus Meta verwendet, angelegt über das Lead Ads Testing Tool oder `meta_test_lead`.
+Stellt Meta den Webhook nicht zu, holt `meta_sync_leads` sie über die API ab.
 
 ### Webhooks lokal simulieren
 
@@ -355,8 +357,8 @@ Kundenseiten fehlt:
 ## Risiken und Grenzen
 
 - **Webhooks sind nicht garantiert.** Meta wiederholt fehlgeschlagene Zustellungen bis zu 36
-  Stunden, danach ist die Meldung weg. Ein Abgleich über `GET /{form-id}/leads` (z. B. stündlich)
-  würde verpasste Leads nachholen; den gibt es noch nicht.
+  Stunden, danach ist die Meldung weg. `meta_sync_leads` gleicht über `GET /{form-id}/leads` ab
+  und holt verpasste Leads nach. Im Betrieb sollte er regelmäßig laufen (Cron oder `--watch`).
 - **Token kann jederzeit ungültig werden:** Passwortänderung, entfernte Rechte, ein Wechsel der
   Seitenrollen. Der Dienst meldet das sichtbar, holt die Leads aber erst nach einem neuen Token
   nach.
@@ -383,6 +385,10 @@ Kundenseiten fehlt:
   (Code 200/5258005) ab – ein Problem des Entwicklerkontos, nicht des Codes; ein neuer Token half
   nicht. Nach der Freischaltung ließen sich die gespeicherten Test-Leads erneut abrufen. Der Dienst
   meldet diesen Fall seitdem gesondert (`app_blocked`).
+- **Test-Leads ohne Webhook:** Seit der Sperre darf das Entwicklerkonto keine Test-Leads mehr
+  anlegen, weder im Testing Tool noch per API. Leads eines zweiten Kontos ohne App-Rolle stellt
+  Meta wegen Standard Access nicht zu („Required permissions are missing for the app“), lesbar
+  sind sie trotzdem. Dafür ist `meta_sync_leads` entstanden.
 
 ## Einsatz von KI-Werkzeugen
 

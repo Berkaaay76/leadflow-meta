@@ -245,14 +245,15 @@ Webhook-URL im App-Dashboard und das Abo der Seite.
 
 ## Häufige Stolpersteine
 
-| Symptom                                        | Ursache / Lösung                                                                             |
-| ---------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| „Callback-URL konnte nicht bestätigt werden“   | Tunnel läuft nicht, falsche URL oder `META_VERIFY_TOKEN` stimmt nicht überein                |
-| Testing Tool: Status bleibt _pending_/_failed_ | App nicht für die Seite abonniert (Schritt 11), Feld `leadgen` nicht abonniert (Schritt 9)   |
-| Testing Tool nicht nutzbar                     | App noch im Entwicklungsmodus (Schritt 10)                                                   |
-| Webhook kommt an, Abruf scheitert mit Code 190 | Token abgelaufen oder widerrufen → Schritt 7 wiederholen, dann im Dashboard „Erneut abrufen“ |
-| Abruf scheitert mit Code 200/10                | Berechtigung fehlt (meist `leads_retrieval`) oder Seite nutzt den Leads Access Manager       |
-| Neuer Test-Lead lässt sich nicht erstellen     | Pro Formular nur ein Test-Lead → alten im Testing Tool löschen                               |
+| Symptom                                                      | Ursache / Lösung                                                                                                                |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| „Callback-URL konnte nicht bestätigt werden“                 | Tunnel läuft nicht, falsche URL oder `META_VERIFY_TOKEN` stimmt nicht überein                                                   |
+| Testing Tool: Status bleibt _pending_/_failed_               | App nicht für die Seite abonniert (Schritt 11), Feld `leadgen` nicht abonniert (Schritt 9)                                      |
+| Testing Tool nicht nutzbar                                   | App noch im Entwicklungsmodus (Schritt 10)                                                                                      |
+| Webhook kommt an, Abruf scheitert mit Code 190               | Token abgelaufen oder widerrufen → Schritt 7 wiederholen, dann im Dashboard „Erneut abrufen“                                    |
+| Abruf scheitert mit Code 200/10                              | Berechtigung fehlt (meist `leads_retrieval`) oder Seite nutzt den Leads Access Manager                                          |
+| Neuer Test-Lead lässt sich nicht erstellen                   | Pro Formular nur ein Test-Lead → alten im Testing Tool löschen                                                                  |
+| Testing Tool: „Required permissions are missing for the app“ | Lead stammt von einem Konto ohne App-Rolle, die App hat nur Standard Access → Konto als Tester eintragen oder `meta_sync_leads` |
 
 ## Quellen
 
